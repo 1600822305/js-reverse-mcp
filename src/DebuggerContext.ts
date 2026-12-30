@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import {CDPSessionEvent} from 'puppeteer-core/internal/api/CDPSession.js';
+
 import type {CDPSession, Protocol} from './third_party/index.js';
 
 export interface ScriptInfo {
@@ -120,7 +122,7 @@ export interface EvaluateResult {
 export class DebuggerContext {
   #client: CDPSession | null = null;
   #scripts = new Map<string, ScriptInfo>(); // scriptId -> info
-  #urlToScripts = new Map<string, string[]>(); // url -> scriptId[]
+  #urlToScripts = new Map<string, Set<string>>();
   #breakpoints = new Map<string, BreakpointInfo>(); // breakpointId -> info
   #enabled = false;
   #pausedState: PausedState = {isPaused: false, callFrames: []};
@@ -138,7 +140,8 @@ export class DebuggerContext {
     this.#urlToScripts.clear();
 
     // Listen for session disconnection
-    client.on('sessiondetached', this.#onSessionDetached);
+    client.on(CDPSessionEvent.Disconnected, this.#onSessionDetached);
+    client.on('Runtime.executionContextsCleared', this.#clearScripts);
 
     // Listen for script parsed events
     client.on('Debugger.scriptParsed', this.#onScriptParsed);
@@ -148,7 +151,12 @@ export class DebuggerContext {
     client.on('Debugger.resumed', this.#onResumed);
 
     // Enable the debugger domain
-    await client.send('Debugger.enable');
+    try {
+      await client.send('Debugger.enable');
+    } catch (error) {
+      this.#onSessionDetached();
+      throw error;
+    }
 
     // Set async call stack depth for better stack traces
     try {
@@ -157,34 +165,19 @@ export class DebuggerContext {
       // Ignore errors - some older versions may not support this
     }
 
-    this.#enabled = true;
+    this.#enabled = this.#client === client;
   }
 
   /**
    * Disable the debugger.
    */
   async disable(): Promise<void> {
-    if (!this.#enabled || !this.#client) {
-      return;
-    }
-
-    this.#client.off('sessiondetached', this.#onSessionDetached);
-    this.#client.off('Debugger.scriptParsed', this.#onScriptParsed);
-    this.#client.off('Debugger.paused', this.#onPaused);
-    this.#client.off('Debugger.resumed', this.#onResumed);
-
-    try {
-      await this.#client.send('Debugger.disable');
-    } catch {
-      // Ignore errors during cleanup
-    }
-
-    this.#scripts.clear();
-    this.#urlToScripts.clear();
-    this.#breakpoints.clear();
-    this.#pausedState = {isPaused: false, callFrames: []};
-    this.#enabled = false;
-    this.#client = null;
+    const client = this.#client;
+    if (!client) return;
+    this.#onSessionDetached();
+    await client.send('Debugger.disable').catch(() => {
+      // The page can close before the disable command is acknowledged.
+    });
   }
 
   /**
@@ -213,17 +206,30 @@ export class DebuggerContext {
       sourceMapURL: event.sourceMapURL,
     };
 
+    this.#removeScript(event.scriptId);
     this.#scripts.set(event.scriptId, scriptInfo);
-
-    // Index by URL for quick lookup
     if (event.url) {
-      const scriptIds = this.#urlToScripts.get(event.url) || [];
-      if (!scriptIds.includes(event.scriptId)) {
-        scriptIds.push(event.scriptId);
-        this.#urlToScripts.set(event.url, scriptIds);
+      const ids = this.#urlToScripts.get(event.url) ?? new Set<string>();
+      ids.add(event.scriptId);
+      this.#urlToScripts.set(event.url, ids);
+    }
+    // Long-lived pages can continuously evaluate anonymous scripts.
+    if (this.#scripts.size > 10000) {
+      for (const id of this.#scripts.keys()) {
+        this.#removeScript(id);
+        if (this.#scripts.size <= 9500) break;
       }
     }
   };
+
+  #removeScript(id: string) {
+    const script = this.#scripts.get(id);
+    if (!script) return;
+    this.#scripts.delete(id);
+    const ids = this.#urlToScripts.get(script.url);
+    ids?.delete(id);
+    if (!ids?.size) this.#urlToScripts.delete(script.url);
+  }
 
   #onPaused = (event: Protocol.Debugger.PausedEvent): void => {
     const callFrames: CallFrame[] = event.callFrames.map(frame => ({
@@ -284,9 +290,19 @@ export class DebuggerContext {
     this.#pausedState = {isPaused: false, callFrames: []};
   };
 
-  #onSessionDetached = (): void => {
+  #clearScripts = (): void => {
     this.#scripts.clear();
     this.#urlToScripts.clear();
+  };
+
+  #onSessionDetached = (): void => {
+    const client = this.#client;
+    client?.off(CDPSessionEvent.Disconnected, this.#onSessionDetached);
+    client?.off('Runtime.executionContextsCleared', this.#clearScripts);
+    client?.off('Debugger.scriptParsed', this.#onScriptParsed);
+    client?.off('Debugger.paused', this.#onPaused);
+    client?.off('Debugger.resumed', this.#onResumed);
+    this.#clearScripts();
     this.#breakpoints.clear();
     this.#pausedState = {isPaused: false, callFrames: []};
     this.#enabled = false;
@@ -473,7 +489,7 @@ export class DebuggerContext {
    */
   getScriptsByUrl(url: string): ScriptInfo[] {
     const scriptIds = this.#urlToScripts.get(url) || [];
-    return scriptIds
+    return Array.from(scriptIds)
       .map(id => this.#scripts.get(id))
       .filter((s): s is ScriptInfo => s !== undefined);
   }

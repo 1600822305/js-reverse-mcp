@@ -39,6 +39,7 @@ interface Waiter {
   phase: WaitPhase;
   match: (r: CapturedRequest) => boolean;
   resolve: (r: CapturedRequest) => void;
+  cancel: () => void;
 }
 
 interface SessionHandlers {
@@ -101,6 +102,10 @@ export class RequestStore {
     client.off('Network.loadingFinished', entry.handlers.loadingFinished);
     client.off('Network.loadingFailed', entry.handlers.loadingFailed);
     this.#sessions.delete(client);
+    // Retain metadata without retaining a detached CDP session through every ID.
+    for (const [id, session] of this.#idToSession) {
+      if (session === client) this.#idToSession.delete(id);
+    }
   }
 
   unbindAll(): void {
@@ -298,6 +303,10 @@ export class RequestStore {
     }
   }
 
+  cancelWaiters(): void {
+    for (const waiter of this.#waiters) waiter.cancel();
+  }
+
   #notify(record: CapturedRequest, phase: WaitPhase): void {
     if (this.#waiters.size === 0) {
       return;
@@ -356,7 +365,7 @@ export class RequestStore {
       }
     }
 
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       let settled = false;
       const finish = (r: CapturedRequest | undefined): void => {
         if (settled) {
@@ -368,7 +377,20 @@ export class RequestStore {
         resolve(r);
       };
       const timer = setTimeout(() => finish(undefined), opts.timeoutMs);
-      const waiter: Waiter = {phase: opts.phase, match, resolve: finish};
+      const waiter: Waiter = {
+        phase: opts.phase,
+        match,
+        resolve: finish,
+        cancel: () => {
+          clearTimeout(timer);
+          this.#waiters.delete(waiter);
+          reject(
+            new Error(
+              'Network wait canceled because the selected page changed or disconnected.',
+            ),
+          );
+        },
+      };
       this.#waiters.add(waiter);
     });
   }

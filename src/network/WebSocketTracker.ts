@@ -30,9 +30,14 @@ interface WsSessionHandlers {
   closed: (e: Protocol.Network.WebSocketClosedEvent) => void;
 }
 
+const MAX_FRAME_BYTES = 32 * 1024 * 1024;
+const MAX_CLOSED_CONNECTIONS = 1000;
+
 export class WebSocketTracker {
   #connections = new Map<string, WsConnection>();
+  #closedKeys = new Set<string>();
   #frames: WsFrame[] = [];
+  #payloadBytes = 0;
   #nextId = 1;
   #enabled = false;
   #sessions = new Map<CDPSession, {key: string; handlers: WsSessionHandlers}>();
@@ -74,6 +79,10 @@ export class WebSocketTracker {
     client.off('Network.webSocketFrameReceived', entry.handlers.frameReceived);
     client.off('Network.webSocketClosed', entry.handlers.closed);
     this.#sessions.delete(client);
+    const prefix = this.#key(entry.key, '');
+    for (const key of this.#connections.keys()) {
+      if (key.startsWith(prefix)) this.#markClosed(key);
+    }
   }
 
   unbindAll(): void {
@@ -93,6 +102,8 @@ export class WebSocketTracker {
 
   clear(): void {
     this.#connections.clear();
+    this.#closedKeys.clear();
+    this.#payloadBytes = 0;
     this.#frames = [];
   }
 
@@ -135,6 +146,9 @@ export class WebSocketTracker {
     }
     // opcode 1 = text, 2 = binary, 8 = close, 9 = ping, 10 = pong.
     const isBinary = frame.opcode === 2;
+    const size = Buffer.byteLength(frame.payloadData);
+    if (size > MAX_FRAME_BYTES) return;
+    this.#payloadBytes += size;
     this.#frames.push({
       connectionId: conn.id,
       url: conn.url,
@@ -145,8 +159,12 @@ export class WebSocketTracker {
       base64: isBinary,
       timestamp: Date.now(),
     });
-    while (this.#frames.length > this.#maxFrames) {
-      this.#frames.shift();
+    while (
+      this.#frames.length &&
+      (this.#frames.length > this.#maxFrames ||
+        this.#payloadBytes > MAX_FRAME_BYTES)
+    ) {
+      this.#payloadBytes -= Buffer.byteLength(this.#frames.shift()!.payload);
     }
   }
 
@@ -154,11 +172,20 @@ export class WebSocketTracker {
     sessionKey: string,
     event: Protocol.Network.WebSocketClosedEvent,
   ): void => {
-    const conn = this.#connections.get(this.#key(sessionKey, event.requestId));
-    if (conn) {
-      conn.closed = true;
-    }
+    this.#markClosed(this.#key(sessionKey, event.requestId));
   };
+
+  #markClosed(key: string) {
+    const conn = this.#connections.get(key);
+    if (!conn || conn.closed) return;
+    conn.closed = true;
+    this.#closedKeys.add(key);
+    if (this.#closedKeys.size > MAX_CLOSED_CONNECTIONS) {
+      const oldest = this.#closedKeys.values().next().value!;
+      this.#closedKeys.delete(oldest);
+      this.#connections.delete(oldest);
+    }
+  }
 
   listConnections(): WsConnection[] {
     return [...this.#connections.values()];

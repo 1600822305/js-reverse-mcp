@@ -31,7 +31,7 @@ interface BoundSession {
  * are only unique within a single session.
  *
  * The manager is rebound whenever the selected page changes (see
- * `McpContext.reinitDebugger`). `Network.enable` is shared with puppeteer's own
+ * `McpContext.selectPage`). `Network.enable` is shared with puppeteer's own
  * collector, so it is enabled but never disabled here; only the `Fetch` domain
  * (owned exclusively by the interception registry) is toggled.
  */
@@ -81,6 +81,7 @@ export class NetworkManager {
   }
 
   unbind(): void {
+    this.store.cancelWaiters();
     if (!this.#root) {
       return;
     }

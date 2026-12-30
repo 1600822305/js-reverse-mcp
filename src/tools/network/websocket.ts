@@ -58,7 +58,8 @@ export const stopWebsocketMonitor = defineTool({
 
 export const listWebsocketConnections = defineTool({
   name: 'list_websocket_connections',
-  description: 'Lists tracked WebSocket connections and their frame counts.',
+  description:
+    'Lists active WebSocket connections and up to 1000 recent closed connections with frame counts.',
   annotations: {
     title: 'List WebSocket Connections',
     category: ToolCategory.REVERSE_ENGINEERING,
@@ -92,7 +93,7 @@ export const listWebsocketMessages = defineTool({
   name: 'list_websocket_messages',
   description:
     'Lists captured WebSocket frames, filterable by connection, direction, ' +
-    'URL pattern and payload content. Binary frames are shown as base64.',
+    'URL pattern and payload content. Binary frames are shown as base64. Retains up to 5000 frames or 32 MiB of payloads. Larger frames are skipped.',
   annotations: {
     title: 'List WebSocket Messages',
     category: ToolCategory.REVERSE_ENGINEERING,
