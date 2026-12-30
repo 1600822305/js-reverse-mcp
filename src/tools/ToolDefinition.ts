@@ -56,7 +56,7 @@ export interface DevToolsData {
 }
 
 export interface Response {
-  toolReference(name: string): string;
+  toolReference(name: string, args?: string): string;
   appendResponseLine(value: string): void;
   setIncludePages(value: boolean): void;
   setIncludeNetworkRequests(

@@ -5,25 +5,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {baseline, connect, groups, list, routes} from './catalog-helpers.mjs';
+import {
+  baseline,
+  catalogFixture,
+  connect,
+  groups,
+  list,
+  mapping,
+  routes,
+} from './catalog-helpers.mjs';
 
 test('each action selects its original handler and exactly its parsed defaults', async () => {
-  await import('../build/src/polyfill.js');
-  const {createCatalog} = await import('../build/src/tools/catalog.js');
   const {z} = await import('zod');
-  const modules = [
-    'console',
-    'coverage',
-    'debugger',
-    'globals',
-    'network/conditions',
-  ];
-  const tools = (
-    await Promise.all(
-      modules.map(m => import('../build/src/tools/' + m + '.js')),
-    )
-  ).flatMap(m => Object.values(m));
-  const {entries} = createCatalog(tools, true);
+  const {tools, entries} = await catalogFixture();
+  assert.deepEqual(
+    [...byName.keys()].filter(name => !routes.has(name)),
+    mapping.preserve,
+  );
+  assert.equal(mapping.preserve.length, 71);
   for (const [old, {name, action, field}] of routes) {
     const original = tools.find(t => t.name === old);
     const entry = entries.find(t => t.name === name);
@@ -58,8 +57,8 @@ test('each action selects its original handler and exactly its parsed defaults',
 });
 
 const byName = new Map(baseline.tools.map(tool => [tool.name, tool]));
-const expectedCount = 89;
-const originalCount = 13;
+const expectedCount = 80;
+const originalCount = 26;
 
 function checkMerged(tools, originals) {
   const actual = new Map(tools.map(t => [t.name, t]));

@@ -33,7 +33,7 @@ export const monitorEventsource = defineTool({
     tracker.setEnabled(true);
     response.appendResponseLine('EventSource (SSE) capture enabled.');
     response.appendResponseLine(
-      'Use list_eventsource_messages to inspect streamed events.',
+      `Use ${response.toolReference('list_eventsource_messages')} to inspect streamed events.`,
     );
   },
 });

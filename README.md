@@ -111,9 +111,9 @@ claude mcp add js-reverse node /你的路径/js-reverse-mcp/build/src/index.js
 
 ## 工具目录切换
 
-默认 `--tool-catalog=legacy` 保留 97 个原入口。将 `--tool-catalog=merged` 加到 MCP 客户端的 `args`，重启服务并重新发现工具，可使用 [89 项合并目录](docs/tool-consolidation/phase2.md)。例如 `console_messages` 传 `{"action":"list","pageSize":20}` 获取列表，再传 `{"action":"get","msgid":1}` 读取对应详情，实际 ID 取自列表。
+默认 `--tool-catalog=legacy` 保留 97 个原入口。将 `--tool-catalog=merged` 加到 MCP 客户端的 `args`，重启服务并重新发现工具，可使用 [80 项合并目录](docs/tool-consolidation/phase3.md)。例如 `console_messages` 传 `{"action":"list","pageSize":20}` 获取列表，再传 `{"action":"get","msgid":1}` 读取对应详情，实际 ID 取自列表。
 
-同一进程只接受当前目录公开的名称。按旧名或工具级只读标记审批的客户端请保留旧目录，避免改变审批粒度。合并入口中只要有写操作，整组按可写标记。切换目录前请核对客户端审批策略。
+同一进程只接受当前目录公开的名称。按旧名或工具级只读标记审批的客户端请保留旧目录，避免改变审批粒度。合并入口中只要有写操作，整组按可写标记。切换目录前请核对客户端审批策略。网络等待使用 `wait_for_network` 的 `phase` 区分 `request` 和 `response`，其余八组使用 `action`。
 
 ## 旧目录工具列表
 

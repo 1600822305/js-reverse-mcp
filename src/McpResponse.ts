@@ -31,7 +31,12 @@ import {paginate} from './utils/pagination.js';
 import type {PaginationOptions} from './utils/types.js';
 
 export class McpResponse implements Response {
-  constructor(readonly toolReference: (name: string) => string = name => name) {}
+  constructor(
+    readonly toolReference: (name: string, args?: string) => string = (
+      name,
+      args,
+    ) => args ? `${name}(${args})` : name,
+  ) {}
   #includePages = false;
   #snapshotParams?: SnapshotParams;
   #attachedConsoleMessageId?: number;

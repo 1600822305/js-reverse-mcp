@@ -77,7 +77,7 @@ export const waitForRequest = defineTool({
     response.appendResponseLine(describe(record));
     response.appendResponseLine(
       'Use get_response_body(requestId) once it completes, or ' +
-        'wait_for_response to await the response.',
+        `${response.toolReference('wait_for_response')} to await the response.`,
     );
   },
 });

@@ -58,6 +58,48 @@ const groups: Group[] = [
       'start JavaScript coverage with collection options. stop returns a report and accepts only minCoverage and sortBy.',
     routes: {start: 'start_js_coverage', stop: 'stop_js_coverage'},
   },
+  {
+    name: 'dom_breakpoint',
+    field: 'action',
+    description:
+      'Set a DOM breakpoint on a CSS selector. To remove one, pass action=remove and type equal to the original breakpoint action. Omit type when setting.',
+    routes: {
+      'subtree-modified': 'break_on_subtree_modified',
+      'attribute-modified': 'break_on_attribute_modified',
+      'node-removed': 'break_on_node_removed',
+      remove: 'remove_dom_breakpoint',
+    },
+  },
+  {
+    name: 'websocket',
+    field: 'action',
+    description:
+      'Start or stop CDP frame capture. Only start accepts clear (resets connections and frames). Read connections or filter messages (binary as base64, up to 5000 frames or 32 MiB). Stop keeps history.',
+    routes: {
+      start: 'monitor_websocket',
+      stop: 'stop_websocket_monitor',
+      connections: 'list_websocket_connections',
+      messages: 'list_websocket_messages',
+    },
+  },
+  {
+    name: 'eventsource',
+    field: 'action',
+    description:
+      'Start or stop Server-Sent Events capture. Only start accepts clear. Stop keeps history. Use messages to read and filter events.',
+    routes: {
+      start: 'monitor_eventsource',
+      stop: 'stop_eventsource_monitor',
+      messages: 'list_eventsource_messages',
+    },
+  },
+  {
+    name: 'wait_for_network',
+    field: 'phase',
+    description:
+      'Wait for a matching request or its response (including failures) across attached targets. Only response accepts includeBody and maxBodyLength. Set newOnly before triggering the event.',
+    routes: {request: 'wait_for_request', response: 'wait_for_response'},
+  },
 ];
 
 export interface CatalogEntry
@@ -78,8 +120,12 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
   if (remaining.size !== tools.length) {
     throw new Error('Duplicate tool name in catalog');
   }
-  const references = new Map<string, string>();
-  const reference = (name: string) => references.get(name) ?? name;
+  const references = new Map<string, {name: string; selector: string}>();
+  const reference = (name: string, args?: string) => {
+    const route = references.get(name);
+    if (!route) return args ? `${name}(${args})` : name;
+    return `${route.name}(${route.selector}${args ? ', ' + args : ''})`;
+  };
   const entries: CatalogEntry[] = [];
 
   for (const group of merged ? groups : []) {
@@ -97,7 +143,7 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
         throw new Error(`Invalid or duplicate route ${name} -> ${original}`);
       }
       remaining.delete(original);
-      references.set(original, `${name}(${field}="${action}")`);
+      references.set(original, {name, selector: `${field}="${action}"`});
       hints[action] = tool.annotations.readOnlyHint;
       branches.set(action, {tool, input: zod.object(tool.schema).strict()});
     }
@@ -115,7 +161,13 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
         const required = members.every(
           member => member.schema[key] && !member.schema[key].isOptional(),
         );
-        schema[key] = required ? validator : validator.optional();
+        const input = required ? validator : validator.optional();
+        // Rewrite tool references in authored help only, never in captured data.
+        const help = validator.description?.replace(/\b\w+_\w+\b/g, old =>
+          reference(old),
+        );
+        schema[key] =
+          help && help !== validator.description ? input.describe(help) : input;
       }
     }
 

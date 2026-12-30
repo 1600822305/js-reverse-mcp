@@ -89,7 +89,7 @@ export const breakOnSubtreeModified = defineTool({
         'Debugger will pause when child nodes are added/removed.',
       );
       response.appendResponseLine(
-        `Use remove_dom_breakpoint(selector: "${selector}", type: "subtree-modified") to remove.`,
+        `Use ${response.toolReference('remove_dom_breakpoint', `selector: "${selector}", type: "subtree-modified"`)} to remove.`,
       );
     } catch (error) {
       response.appendResponseLine(
@@ -163,7 +163,7 @@ export const breakOnAttributeModified = defineTool({
         'Debugger will pause when element attributes are changed.',
       );
       response.appendResponseLine(
-        `Use remove_dom_breakpoint(selector: "${selector}", type: "attribute-modified") to remove.`,
+        `Use ${response.toolReference('remove_dom_breakpoint', `selector: "${selector}", type: "attribute-modified"`)} to remove.`,
       );
     } catch (error) {
       response.appendResponseLine(

@@ -35,7 +35,7 @@ export const monitorWebsocket = defineTool({
     tracker.setEnabled(true);
     response.appendResponseLine('WebSocket capture enabled (CDP-native).');
     response.appendResponseLine(
-      'Use list_websocket_connections and list_websocket_messages to inspect traffic.',
+      `Use ${response.toolReference('list_websocket_connections')} and ${response.toolReference('list_websocket_messages')} to inspect traffic.`,
     );
   },
 });
@@ -70,7 +70,7 @@ export const listWebsocketConnections = defineTool({
     const connections = context.networkManager.websocket.listConnections();
     if (connections.length === 0) {
       response.appendResponseLine(
-        'No WebSocket connections tracked. Call monitor_websocket first (and trigger a connection).',
+        `No WebSocket connections tracked. Call ${response.toolReference('monitor_websocket')} first (and trigger a connection).`,
       );
       return;
     }
