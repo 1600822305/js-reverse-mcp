@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {compare, until} from './catalog-helpers.mjs';
+import {compare, mainBaseline, until, waitForPage} from './catalog-helpers.mjs';
 
 test(
   'debugger runs each step once, handles paused and running states',
@@ -71,11 +71,19 @@ test(
 );
 
 test('console pagination, preserved history, stable IDs and detail errors', async () => {
-  await compare(async ({call, page, url}) => {
+  await compare(async ({call, probe, raw, page, url}) => {
     await page.evaluate(() => {
       for (let i = 0; i < 1000; i++) console.log('row' + i, {i});
       console.warn('list_console_messages', {kept: true});
     });
+    // The server observes a different CDP connection. Wait for the final
+    // warning before checking the exact number and order of preceding logs.
+    await until(
+      async () =>
+        (await probe('list_console_messages', {types: ['warn']})).content[0]
+          .text,
+      text => /\[warn\] list_console_messages/.test(text),
+    );
     const params = {pageIdx: 1, pageSize: 20, types: ['log']};
     const rows = await call('list_console_messages', params);
     assert.match(rows, /Showing 21-40 of 1000/);
@@ -91,7 +99,11 @@ test('console pagination, preserved history, stable IDs and detail errors', asyn
     assert.match(detail, /Arg #1: {"i":20}/);
     const warnings = await call('list_console_messages', {types: ['warn']});
     assert.match(warnings, /\[warn\] list_console_messages/);
-    await page.goto(url + '/next');
+    const navigate = async path => {
+      await page.goto(url + path);
+      await waitForPage(raw, url + path, true);
+    };
+    await navigate('/next');
     assert.doesNotMatch(
       await call('list_console_messages', {types: ['warn']}),
       /msgid=/,
@@ -103,7 +115,7 @@ test('console pagination, preserved history, stable IDs and detail errors', asyn
       }),
       warnings,
     );
-    for (const i of [2, 3]) await page.goto(url + '/' + i);
+    for (const i of [2, 3]) await navigate('/' + i);
     assert.match(await call('get_console_message', {msgid}, true), /not found/);
   });
 });
@@ -141,7 +153,15 @@ test('all network profiles, explicit false and zero, reset headers and User-Agen
       assert.deepEqual(await read(), {ua: 'fixture', extra: 'present'});
       const cleared = await call('clear_network_conditions');
       assert.match(cleared, /reset to defaults/);
-      assert.doesNotMatch(set + cleared, /Default navigation timeout/);
+      if (mainBaseline) {
+        assert.match(
+          set,
+          /Emulating: Offline[\s\S]*Default navigation timeout set to \d+ ms/,
+        );
+        assert.doesNotMatch(cleared, /Default navigation timeout/);
+      } else {
+        assert.doesNotMatch(set + cleared, /Default navigation timeout/);
+      }
       assert.deepEqual(await read(), before);
     },
     (req, res) => {
@@ -191,7 +211,7 @@ test('global snapshots retain names, compare without overwriting and expire with
     );
     assert.match(diff, /added = "test"/);
     assert.match(diff, /- gone/);
-    assert.match(diff, /sample:\s+Before: 1\s+After:  2/);
+    assert.match(diff, /sample:\s+Before: 1\s+After: {2}2/);
     assert.deepEqual(await state(), before);
     await call('snapshot_globals', {snapshotId});
     assert.equal((await state()).data.sample, 2);

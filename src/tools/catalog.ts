@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {zod} from '../third_party/index.js';
+import {type McpTool, zod} from '../third_party/index.js';
 
 import type {ToolDefinition} from './ToolDefinition.js';
 
@@ -102,12 +102,88 @@ const groups: Group[] = [
   },
 ];
 
+type InputSchema = McpTool['inputSchema'];
+
+interface Branch {
+  tool: ToolDefinition;
+  input: zod.AnyZodObject;
+}
+
+// The SDK exposes a flat Zod shape. A client applying all its defaults would
+// inject e.g. clear=false into a read-only messages call. Keep shared defaults
+// at the root, and publish branch-only defaults and requirements in draft-07
+// conditionals. Clients ignoring conditionals still see all types and enums.
+function describeBranches(
+  input: InputSchema,
+  field: string,
+  branches: Map<string, Branch>,
+): InputSchema {
+  const properties = {...input.properties};
+  const defaults = new Map<string, unknown>();
+  for (const [key, definition] of Object.entries(properties)) {
+    if (
+      key === field ||
+      !definition ||
+      typeof definition !== 'object' ||
+      !('default' in definition)
+    )
+      continue;
+    if ([...branches.values()].every(({tool}) => key in tool.schema)) continue;
+    const {default: value, ...rest} = definition;
+    defaults.set(key, value);
+    properties[key] = rest;
+  }
+
+  const cases = new Map<
+    string,
+    {actions: string[]; rules: Record<string, unknown>}
+  >();
+  for (const [action, {tool}] of branches) {
+    const selected: Record<string, unknown> = {};
+    const required: string[] = [];
+    for (const key of Object.keys(properties)) {
+      if (key === field) continue;
+      const validator = tool.schema[key];
+      if (!validator) selected[key] = false;
+      else if (defaults.has(key)) selected[key] = {default: defaults.get(key)};
+      else if (!validator.isOptional() && !input.required?.includes(key)) {
+        // Also declare the key beside required for strict draft-07 clients.
+        // Its type and enum stay on the shared parent schema.
+        selected[key] = true;
+        required.push(key);
+      }
+    }
+    const branch: Record<string, unknown> = {};
+    if (Object.keys(selected).length) branch.properties = selected;
+    if (required.length) branch.required = required;
+    const signature = JSON.stringify(branch);
+    const existing = cases.get(signature);
+    if (existing) existing.actions.push(action);
+    else cases.set(signature, {actions: [action], rules: branch});
+  }
+  // The discriminator enum is closed, so the most common rules can be
+  // shared by the final else (for example WebSocket stop and connections).
+  const alternatives = [...cases.values()].sort(
+    (a, b) => a.actions.length - b.actions.length,
+  );
+  const fallback = alternatives.pop();
+  let conditions = fallback?.rules ?? {};
+  for (const {actions, rules} of alternatives.reverse()) {
+    conditions = {
+      if: {properties: {[field]: {enum: actions}}},
+      then: rules,
+      else: conditions,
+    };
+  }
+  return {...input, properties, ...conditions};
+}
+
 export interface CatalogEntry
   extends Pick<
     ToolDefinition,
     'name' | 'description' | 'annotations' | 'schema'
   > {
-  grouped?: boolean;
+  describeInput?: (input: InputSchema) => InputSchema;
   meta?: Record<string, unknown>;
   resolve(params: Record<string, unknown>): {
     tool: ToolDefinition;
@@ -132,10 +208,7 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
     const {name, field, routes, description} = group;
     const actions = Object.keys(routes) as [string, ...string[]];
     const schema: zod.ZodRawShape = {[field]: zod.enum(actions)};
-    const branches = new Map<
-      string,
-      {tool: ToolDefinition; input: zod.AnyZodObject}
-    >();
+    const branches = new Map<string, Branch>();
     const hints: Record<string, boolean> = {};
     for (const [action, original] of Object.entries(routes)) {
       const tool = remaining.get(original);
@@ -177,7 +250,7 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
       name,
       description,
       schema,
-      grouped: true,
+      describeInput: input => describeBranches(input, field, branches),
       annotations: {category, readOnlyHint},
       meta: mixed ? {'js-reverse-mcp/readOnlyHints': hints} : undefined,
       resolve(params) {
@@ -199,5 +272,12 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
     entries.push({...tool, resolve: params => ({tool, params})});
   }
   entries.sort((a, b) => a.name.localeCompare(b.name));
-  return {entries, reference};
+  const byName = new Map(entries.map(entry => [entry.name, entry]));
+  const describe = (tool: McpTool): McpTool => {
+    const describeInput = byName.get(tool.name)?.describeInput;
+    return describeInput
+      ? {...tool, inputSchema: describeInput(tool.inputSchema)}
+      : tool;
+  };
+  return {entries, reference, describe};
 }

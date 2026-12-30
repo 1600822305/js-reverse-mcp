@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {compare} from './catalog-helpers.mjs';
+import {compare, waitForPage} from './catalog-helpers.mjs';
 
 function respond(req, res) {
   if (req.url === '/failure') {
@@ -128,8 +128,7 @@ test(
     await compare(async ({browser, call, raw, page, url}) => {
       const next = await browser.newPage();
       await next.goto(url + '/other');
-      const pages = (await raw('list_pages')).content[0].text;
-      const pageIdx = Number(pages.match(/(\d+): [^\n]+\/other/)[1]);
+      const pageIdx = await waitForPage(raw, url + '/other');
       const opts = {urlPattern: '/only-next', newOnly: true, timeout: 5000};
       const [request, response, selection] = await Promise.all([
         call('wait_for_request', opts, true),

@@ -29,6 +29,7 @@ import {
   McpServer,
   StdioServerTransport,
   type CallToolResult,
+  type JSONRPCMessage,
   SetLevelRequestSchema,
   zod,
 } from './third_party/index.js';
@@ -212,7 +213,10 @@ function registerTool(entry: CatalogEntry): void {
         }
         await pending;
         try {
-          const content = await response.handle(catalog.reference(tool.name), context);
+          const content = await response.handle(
+            catalog.reference(tool.name),
+            context,
+          );
           return {
             content,
           };
@@ -254,7 +258,7 @@ function registerTool(entry: CatalogEntry): void {
   );
   // registerTool normally strips unknown fields. Reject them on grouped
   // calls before dispatch, leaving the original SDK behavior intact elsewhere.
-  if (entry.grouped && registered.inputSchema) {
+  if (entry.describeInput && registered.inputSchema) {
     registered.inputSchema = registered.inputSchema.strict();
   }
 }
@@ -452,6 +456,20 @@ if (features.issues) {
 // the FIFO mutex in wire order, even when stdin delivers several at once.
 // Do not await tool completion here: a later call may satisfy a pending wait.
 class OrderedStdioTransport extends StdioServerTransport {
+  override send(message: JSONRPCMessage): Promise<void> {
+    // Only tools/list has a top-level tools array. Keep the SDK's registry,
+    // category filtering, call validation and response payloads untouched.
+    if (
+      args.toolCatalog === 'merged' &&
+      'result' in message &&
+      Array.isArray(message.result.tools)
+    ) {
+      const tools = message.result.tools.map(catalog.describe);
+      return super.send({...message, result: {...message.result, tools}});
+    }
+    return super.send(message);
+  }
+
   override async start(): Promise<void> {
     const dispatch = this.onmessage;
     if (dispatch) {

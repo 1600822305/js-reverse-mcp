@@ -11,8 +11,10 @@ import {
   connect,
   groups,
   list,
+  mainBaseline,
   mapping,
   routes,
+  validators,
 } from './catalog-helpers.mjs';
 
 test('each action selects its original handler and exactly its parsed defaults', async () => {
@@ -20,9 +22,13 @@ test('each action selects its original handler and exactly its parsed defaults',
   const {tools, entries} = await catalogFixture();
   assert.deepEqual(
     [...byName.keys()].filter(name => !routes.has(name)),
-    mapping.preserve,
+    mapping.preserve.filter(
+      n => !mainBaseline || !mapping.missingOnMain.includes(n),
+    ),
   );
   assert.equal(mapping.preserve.length, 71);
+  assert.equal(byName.size, mainBaseline ? 95 : 97);
+  assert.equal(entries.length, tools.length - originalCount + groups.length);
   for (const [old, {name, action, field}] of routes) {
     const original = tools.find(t => t.name === old);
     const entry = entries.find(t => t.name === name);
@@ -57,7 +63,7 @@ test('each action selects its original handler and exactly its parsed defaults',
 });
 
 const byName = new Map(baseline.tools.map(tool => [tool.name, tool]));
-const expectedCount = 80;
+const expectedCount = mainBaseline ? 78 : 80;
 const originalCount = 26;
 
 function checkMerged(tools, originals) {
@@ -68,7 +74,7 @@ function checkMerged(tools, originals) {
     groups.reduce((n, g) => n + Object.keys(g.routes).length, 0),
     routes.size,
   );
-  assert.equal(tools.length, expectedCount - (97 - originals.length));
+  assert.equal(tools.length, expectedCount - (byName.size - originals.length));
   for (const original of originals) {
     if (routes.has(original.name)) {
       assert.equal(actual.has(original.name), false);
@@ -76,6 +82,7 @@ function checkMerged(tools, originals) {
       assert.deepEqual(actual.get(original.name), original);
     }
   }
+  const auto = validators(tools, true);
   for (const {name, field, routes: operations} of groups) {
     const group = actual.get(name);
     const {properties, required, additionalProperties} = group.inputSchema;
@@ -89,15 +96,39 @@ function checkMerged(tools, originals) {
       const tool = byName.get(old);
       hints[action] = tool.annotations.readOnlyHint;
       assert.equal(group.annotations.category, tool.annotations.category);
+      const input = {[field]: action};
+      for (const key of tool.inputSchema.required ?? []) {
+        const def = tool.inputSchema.properties[key];
+        input[key] = def.enum?.[0] ?? (def.type === 'number' ? 1 : '#fixture');
+      }
+      const expected = {...input};
       for (const [key, definition] of Object.entries(
         tool.inputSchema.properties,
       )) {
         keys.add(key);
-        const {description, ...constraint} = definition;
-        const {description: help, ...mergedConstraint} = properties[key];
+        const {description, default: value, ...constraint} = definition;
+        const {
+          description: help,
+          default: sharedDefault,
+          ...mergedConstraint
+        } = properties[key];
+        if (Object.hasOwn(definition, 'default')) expected[key] = value;
+        if (Object.hasOwn(properties[key], 'default'))
+          assert.equal(sharedDefault, value);
         assert.deepEqual(mergedConstraint, constraint, old + '.' + key);
         if (description) assert.ok(help);
       }
+      // A client that reads only root properties must never inject an
+      // unsupported option, even if it ignores all if/then/else rules.
+      for (const [key, def] of Object.entries(properties)) {
+        if (Object.hasOwn(def, 'default')) {
+          assert.ok(Object.hasOwn(tool.inputSchema.properties, key), old);
+        }
+      }
+      // A client applying schema defaults must see exactly this action's
+      // original defaults, including explicit false, and never a sibling's.
+      assert.ok(auto.get(name)(input), old);
+      assert.deepEqual(input, expected, old);
     }
     assert.deepEqual(new Set(Object.keys(properties)), keys);
     assert.deepEqual(required, [
@@ -140,6 +171,7 @@ for (const filtered of [false, true]) {
         const hidden =
           mode === 'legacy' ? groups.map(g => g.name) : [...routes.keys()];
         if (filtered) hidden.push('list_network_requests');
+        if (mainBaseline) hidden.push(...mapping.missingOnMain);
         for (const name of hidden) {
           const result = await client.callTool({name, arguments: {}});
           assert.equal(result.isError, true);
@@ -156,7 +188,13 @@ test('stdio rejects unknown, illegal, missing and cross-action inputs before bro
     '--browser-url=http://127.0.0.1:1',
   ]);
   t.after(() => client.close());
+  const schemas = validators((await client.listTools()).tools, false);
   async function invalid(name, args) {
+    assert.equal(
+      schemas.get(name)(args),
+      false,
+      name + ' ' + JSON.stringify(args),
+    );
     const result = await client.callTool({name, arguments: args});
     assert.equal(result.isError, true);
     assert.match(result.content[0].text, /Invalid arguments/);

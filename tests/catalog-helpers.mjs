@@ -8,13 +8,51 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+import Ajv6 from 'ajv';
+import Ajv8 from 'ajv8';
 import puppeteer from 'puppeteer-core';
 import {z} from 'zod';
 
-import baseline from '../docs/tool-consolidation/baseline.json' with {type: 'json'};
+import snapshot from '../docs/tool-consolidation/baseline.json' with {type: 'json'};
 import mapping from '../docs/tool-consolidation/mapping.json' with {type: 'json'};
 
-export {baseline, mapping};
+export {mapping};
+
+// Opt in explicitly when running the suite in an isolated port on main.
+// Never infer the expected baseline from the server under test.
+const branch = process.env.TEST_CATALOG_BASELINE ?? 'retained';
+assert.ok(['retained', 'main'].includes(branch));
+export const mainBaseline = branch === 'main';
+const replacements = new Map(snapshot.main.replace.map(t => [t.name, t]));
+export const baseline = {
+  ...snapshot,
+  tools: mainBaseline
+    ? snapshot.tools
+        .filter(t => !snapshot.main.omit.includes(t.name))
+        .map(t => replacements.get(t.name) ?? t)
+    : snapshot.tools,
+};
+
+export function validators(tools, useDefaults) {
+  const legacy = new Ajv6({useDefaults});
+  const strict = new Ajv8({useDefaults, strict: true});
+  const checks = new Map();
+  for (const {name, inputSchema} of tools) {
+    if (!groups.some(group => group.name === name)) continue;
+    const validate6 = legacy.compile(inputSchema);
+    const validate8 = strict.compile(inputSchema);
+    checks.set(name, input => {
+      // Both versions mutate their input when applying defaults. Start each
+      // with the same omitted fields, including explicit false and zero.
+      const other = structuredClone(input);
+      const valid = validate8(input);
+      assert.equal(validate6(other), valid, name);
+      if (valid) assert.deepEqual(other, input, name);
+      return valid;
+    });
+  }
+  return checks;
+}
 
 export async function catalogFixture() {
   await import('../build/src/polyfill.js');
@@ -84,6 +122,20 @@ export async function until(read, predicate, timeout = 3000) {
   );
 }
 
+// page.goto resolves on the test connection. Wait until the separate MCP
+// connection also sees the destination before making page-specific assertions.
+export async function waitForPage(raw, url, selected = false) {
+  const suffix = ': ' + url + (selected ? ' [selected]' : '');
+  const find = text => text.split('\n').find(line => line.endsWith(suffix));
+  const pages = await until(
+    async () => (await raw('list_pages')).content[0].text,
+    find,
+  );
+  const index = Number.parseInt(find(pages), 10);
+  assert.ok(Number.isInteger(index), pages);
+  return index;
+}
+
 export async function launch() {
   assert.ok(
     process.env.TEST_BROWSER_PATH,
@@ -129,11 +181,16 @@ export async function compare(run, handler, configure) {
         const raw = (name, args = {}) =>
           client.callTool({name, arguments: args});
         assert.ok(!(await raw('list_pages')).isError);
+        const auto =
+          merged && process.env.TEST_CATALOG_DEFAULTS === '1'
+            ? validators((await client.listTools()).tools, true)
+            : undefined;
         const probe = (original, args = {}) => {
           const route = merged && routes.get(original);
-          return route
-            ? raw(route.name, {[route.field]: route.action, ...args})
-            : raw(original, args);
+          if (!route) return raw(original, args);
+          const input = {[route.field]: route.action, ...args};
+          if (auto) assert.ok(auto.get(route.name)(input), original);
+          return raw(route.name, input);
         };
         const transcript = [];
         const call = async (

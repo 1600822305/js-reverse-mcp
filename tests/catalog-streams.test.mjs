@@ -97,6 +97,19 @@ function attachEcho(server) {
   server.once('close', () => sockets.close());
 }
 
+// A page callback may finish before its frame or SSE event reaches the
+// server. Observe a later event on its CDP connection while capture is still
+// disabled. Never poll for the absence of a message or clear it to pass.
+async function waitForDelivery(page, probe, marker) {
+  await page.evaluate(value => console.debug(value), marker);
+  await until(
+    async () =>
+      (await probe('list_console_messages', {types: ['debug']})).content[0]
+        .text,
+    text => text.includes(marker),
+  );
+}
+
 test(
   'WebSocket existing connection, text/binary frames, stop, filters, clear and reconnect',
   {timeout: 45000},
@@ -131,6 +144,7 @@ test(
         assert.match(await connections(), /No WebSocket connections/);
         await open();
         await echo('ignored-before-start');
+        await waitForDelivery(page, probe, 'before-start-received');
         await call('monitor_websocket');
         await call('monitor_websocket', {clear: false});
         await echo('list_websocket_messages');
@@ -173,6 +187,7 @@ test(
         );
         await call('stop_websocket_monitor');
         await echo('ignored-after-stop');
+        await waitForDelivery(page, probe, 'after-stop-received');
         assert.equal(await messages(), all);
         if (merged) {
           const rejected = await raw('websocket', {
@@ -275,7 +290,8 @@ test('EventSource event name, id, URL, data, filters, restart and independent hi
     );
     assert.match(await messages({contains: 'absent'}), /No matching/);
     await call('stop_eventsource_monitor');
-    await receive('ignored');
+    assert.equal(await receive('ignored'), 'ignored');
+    await waitForDelivery(page, probe, 'ignored-event-received');
     assert.equal(await messages(), all);
     await call('monitor_eventsource', {clear: false});
     await page.goto(url + '/new');
@@ -295,7 +311,7 @@ test('switching sessions preserves history, ignores detached streams and scopes 
     '../build/src/network/NetworkManager.js'
   );
   const {entries, reference} = await catalogFixture();
-  const networkManager = new NetworkManager(() => {});
+  const networkManager = new NetworkManager(() => undefined);
   async function invoke(name, action) {
     const {tool, params} = entries
       .find(entry => entry.name === name)
@@ -362,7 +378,7 @@ test('repeated bind and unbind remove stream listeners from root and child sessi
     '../build/src/network/NetworkManager.js'
   );
   const {CDPSessionEvent} = await import('../build/src/third_party/index.js');
-  const manager = new NetworkManager(() => {});
+  const manager = new NetworkManager(() => undefined);
   const mock = () =>
     Object.assign(new EventEmitter(), {send: async () => ({})});
   const root = mock(),

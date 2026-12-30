@@ -115,6 +115,8 @@ claude mcp add js-reverse node /你的路径/js-reverse-mcp/build/src/index.js
 
 同一进程只接受当前目录公开的名称。按旧名或工具级只读标记审批的客户端请保留旧目录，避免改变审批粒度。合并入口中只要有写操作，整组按可写标记。切换目录前请核对客户端审批策略。网络等待使用 `wait_for_network` 的 `phase` 区分 `request` 和 `response`，其余八组使用 `action`。
 
+[第四阶段兼容性报告](docs/tool-consolidation/phase4.md)记录了客户端实测和回退步骤。合并目录按动作声明默认值与必填项。升级后请刷新工具清单，尤其是会自动补全参数的客户端。要恢复旧目录，移除 `--tool-catalog=merged` 并重新加载 MCP 服务。
+
 ## 旧目录工具列表
 
 下文示例使用旧名称。[完整清单](docs/tool-consolidation/inventory.md) 覆盖直接注册入口。

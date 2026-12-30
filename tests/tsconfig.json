@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "noEmit": true,
+    "module": "NodeNext",
+    "target": "ES2023"
+  },
+  "include": ["*.mjs"]
+}

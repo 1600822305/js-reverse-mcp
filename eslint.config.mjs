@@ -130,7 +130,7 @@ export default defineConfig([
   },
   {
     name: 'Tests',
-    files: ['**/*.test.ts'],
+    files: ['**/*.test.ts', '**/*.test.mjs'],
     rules: {
       // With the Node.js test runner, `describe` and `it` are technically
       // promises, but we don't need to await them.

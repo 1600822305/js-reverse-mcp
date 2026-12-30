@@ -61,6 +61,8 @@ if (process.send) {
         parameters,
         required,
         defaults,
+        conditionalDefaults: samples[0].conditionalDefaults,
+        measuredRequests: samples.reduce((n, s) => n + s.measuredRequests, 0),
         startupMs: stats('startup'),
         callMs: stats('calls'),
         rssMiB: stats('rss'),
@@ -68,6 +70,18 @@ if (process.send) {
       }),
     );
   }
+}
+
+// Count only the conditional properties published by grouped tools.
+function countDefaults(branch) {
+  if (!branch) return 0;
+  return (
+    Object.values(branch.properties ?? {}).filter(def =>
+      Object.hasOwn(def, 'default'),
+    ).length +
+    countDefaults(branch.then) +
+    countDefaults(branch.else)
+  );
 }
 
 async function measure({entry, mode}, browser, page) {
@@ -121,12 +135,22 @@ async function measure({entry, mode}, browser, page) {
         types: ['log'],
       },
     };
+    // The page and the MCP server use separate CDP connections. Returning
+    // from page.evaluate does not guarantee the collector received every log.
+    // Verify the full workload before warmup, outside the timed requests.
+    const {until} = await import('./catalog-helpers.mjs');
+    await until(
+      async () => (await request('tools/call', params)).content[0].text,
+      text => /Showing 21-40 of 1000\b/.test(text),
+    );
     const calls = [];
+    let warmupEnd = 0;
     for (let i = 0; i < 60; i++) {
       const begin = performance.now();
       const result = await request('tools/call', params);
       const elapsed = performance.now() - begin;
-      assert.match(result.content[0].text, /Showing 21-40 of 1000/);
+      assert.match(result.content[0].text, /Showing 21-40 of 1000\b/);
+      if (i === 9) warmupEnd = id;
       if (i >= 10) calls.push(elapsed);
     }
     const memory = once(child, 'message');
@@ -147,6 +171,12 @@ async function measure({entry, mode}, browser, page) {
         0,
       ),
       defaults: fields.filter(f => 'default' in f).length,
+      conditionalDefaults: tools.reduce(
+        (n, {inputSchema}) =>
+          n + countDefaults(inputSchema.then) + countDefaults(inputSchema.else),
+        0,
+      ),
+      measuredRequests: id - warmupEnd,
       startup,
       calls,
       heap: heapUsed / 2 ** 20,
