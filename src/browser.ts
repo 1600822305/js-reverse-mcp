@@ -141,6 +141,29 @@ export async function reconnectBrowser(): Promise<Browser | undefined> {
   return undefined;
 }
 
+export async function retargetBrowser(options: {
+  browserURL?: string;
+  wsEndpoint?: string;
+  wsHeaders?: Record<string, string>;
+  devtools?: boolean;
+}): Promise<void> {
+  lastConnectOptions = {
+    browserURL: options.browserURL,
+    wsEndpoint: options.wsEndpoint,
+    wsHeaders: options.wsHeaders,
+    devtools: options.devtools ?? lastConnectOptions?.devtools ?? false,
+  };
+  const current = browser;
+  browser = undefined;
+  if (current?.connected) {
+    try {
+      current.disconnect();
+    } catch (err) {
+      logger('Error disconnecting browser: ' + (err as Error).message);
+    }
+  }
+}
+
 interface McpLaunchOptions {
   acceptInsecureCerts?: boolean;
   executablePath?: string;

@@ -238,70 +238,8 @@ export class McpResponse implements Response {
       }
     }
 
-    let consoleListData: ConsoleMessageData[] | undefined;
-    if (this.#consoleDataOptions?.include) {
-      let messages = context.getConsoleData(
-        this.#consoleDataOptions.includePreservedMessages,
-      );
-
-      if (this.#consoleDataOptions.types?.length) {
-        const normalizedTypes = new Set(this.#consoleDataOptions.types);
-        messages = messages.filter(message => {
-          if ('type' in message) {
-            return normalizedTypes.has(message.type());
-          }
-          if (message instanceof AggregatedIssue) {
-            return normalizedTypes.has('issue');
-          }
-          return normalizedTypes.has('error');
-        });
-      }
-
-      consoleListData = (
-        await Promise.all(
-          messages.map(async (item): Promise<ConsoleMessageData | null> => {
-            const consoleMessageStableId =
-              context.getConsoleMessageStableId(item);
-            if ('args' in item) {
-              const consoleMessage = item as ConsoleMessage;
-              return {
-                consoleMessageStableId,
-                type: consoleMessage.type(),
-                message: consoleMessage.text(),
-                args: await Promise.all(
-                  consoleMessage.args().map(async arg => {
-                    const stringArg = await arg.jsonValue().catch(() => {
-                      // Ignore errors.
-                    });
-                    return typeof stringArg === 'object'
-                      ? JSON.stringify(stringArg)
-                      : String(stringArg);
-                  }),
-                ),
-              };
-            }
-            if (item instanceof AggregatedIssue) {
-              const mappedIssueMessage = mapIssueToMessageObject(item);
-              if (!mappedIssueMessage) return null;
-              return {
-                consoleMessageStableId,
-                ...mappedIssueMessage,
-              };
-            }
-            return {
-              consoleMessageStableId,
-              type: 'error',
-              message: (item as Error).message,
-              args: [],
-            };
-          }),
-        )
-      ).filter(item => item !== null);
-    }
-
     return this.format(toolName, context, {
       consoleData,
-      consoleListData,
       formattedSnapshot,
     });
   }
@@ -311,7 +249,6 @@ export class McpResponse implements Response {
     context: McpContext,
     data: {
       consoleData: ConsoleMessageData | undefined;
-      consoleListData: ConsoleMessageData[] | undefined;
       formattedSnapshot: string | undefined;
     },
   ): Array<TextContent | ImageContent> {
@@ -393,7 +330,21 @@ export class McpResponse implements Response {
     }
 
     if (this.#consoleDataOptions?.include) {
-      const messages = data.consoleListData ?? [];
+      let messages = context.getConsoleData(
+        this.#consoleDataOptions.includePreservedMessages,
+      );
+      if (this.#consoleDataOptions.types?.length) {
+        const types = new Set(this.#consoleDataOptions.types);
+        messages = messages.filter(message =>
+          types.has(
+            'type' in message
+              ? message.type()
+              : message instanceof AggregatedIssue
+                ? 'issue'
+                : 'error',
+          ),
+        );
+      }
 
       response.push('## Console messages');
       if (messages.length) {
@@ -402,9 +353,40 @@ export class McpResponse implements Response {
           this.#consoleDataOptions.pagination,
         );
         response.push(...data.info);
-        response.push(
-          ...data.items.map(message => formatConsoleEventShort(message)),
-        );
+        for (const message of data.items) {
+          const consoleMessageStableId =
+            context.getConsoleMessageStableId(message);
+          if ('args' in message) {
+            response.push(
+              formatConsoleEventShort({
+                consoleMessageStableId,
+                type: message.type(),
+                message: message.text(),
+                argCount: message.args().length,
+              }),
+            );
+          } else if (message instanceof AggregatedIssue) {
+            const issue = mapIssueToMessageObject(message);
+            response.push(
+              formatConsoleEventShort({
+                consoleMessageStableId,
+                ...(issue ?? {
+                  type: 'issue',
+                  message: message.code(),
+                  count: message.getAggregatedIssuesCount(),
+                }),
+              }),
+            );
+          } else {
+            response.push(
+              formatConsoleEventShort({
+                consoleMessageStableId,
+                type: 'error',
+                message: message.message,
+              }),
+            );
+          }
+        }
       } else {
         response.push('<no console messages found>');
       }

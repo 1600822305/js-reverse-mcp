@@ -34,7 +34,7 @@ const FILTERABLE_RESOURCE_TYPES: readonly [ResourceType, ...ResourceType[]] = [
 
 export const listNetworkRequests = defineTool({
   name: 'list_network_requests',
-  description: `List all requests for the currently selected page since the last navigation.`,
+  description: `List retained requests for the selected page since the last navigation (up to 5000 per navigation).`,
   annotations: {
     category: ToolCategory.NETWORK,
     readOnlyHint: true,

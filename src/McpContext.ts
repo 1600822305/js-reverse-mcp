@@ -109,6 +109,8 @@ export class McpContext implements Context {
   #dialog?: Dialog;
   #debuggerContext: DebuggerContext = new DebuggerContext();
   #networkManager: NetworkManager;
+  #binding = Promise.resolve();
+  #disposed = false;
 
   #nextSnapshotId = 1;
   #traceResults: TraceResult[] = [];
@@ -163,29 +165,33 @@ export class McpContext implements Context {
     await this.createPagesSnapshot();
     await this.#networkCollector.init();
     await this.#consoleCollector.init();
-    await this.#initDebugger();
   }
 
-  async #initDebugger(): Promise<void> {
-    const page = this.getSelectedPage();
-    if (!page) {
+  async #initDebugger(page: Page): Promise<void> {
+    if (this.#disposed || page !== this.#selectedPage || page.isClosed())
       return;
-    }
     try {
       // @ts-expect-error _client is internal Puppeteer API
       const client = page._client();
       await this.#debuggerContext.enable(client);
-      await this.#networkManager.bind(client);
+      if (!this.#disposed && page === this.#selectedPage && !page.isClosed()) {
+        await this.#networkManager.bind(client);
+      }
     } catch (error) {
       this.logger('Failed to initialize debugger context', error);
     }
   }
 
-  dispose() {
+  dispose(): Promise<void> {
+    if (this.#disposed) return this.#binding;
+    this.#disposed = true;
+    this.#selectedPage?.off('dialog', this.#dialogHandler);
+    this.#selectedPage?.off('close', this.#onPageClosed);
     this.#networkCollector.dispose();
     this.#consoleCollector.dispose();
     this.#networkManager.unbind();
-    void this.#debuggerContext.disable();
+    this.#binding = this.#binding.then(() => this.#debuggerContext.disable());
+    return this.#binding;
   }
 
   /**
@@ -193,16 +199,6 @@ export class McpContext implements Context {
    */
   get debuggerContext(): DebuggerContext {
     return this.#debuggerContext;
-  }
-
-  /**
-   * Reinitialize the debugger for the current page.
-   * Call this after selecting a new page.
-   */
-  async reinitDebugger(): Promise<void> {
-    this.#networkManager.unbind();
-    await this.#debuggerContext.disable();
-    await this.#initDebugger();
   }
 
   get networkManager(): NetworkManager {
@@ -217,8 +213,13 @@ export class McpContext implements Context {
     locatorClass: typeof Locator = Locator,
   ) {
     const context = new McpContext(browser, logger, opts, locatorClass);
-    await context.#init();
-    return context;
+    try {
+      await context.#init();
+      return context;
+    } catch (error) {
+      await context.dispose();
+      throw error;
+    }
   }
 
   resolveCdpRequestId(cdpRequestId: string): number | undefined {
@@ -286,7 +287,7 @@ export class McpContext implements Context {
   async newPage(): Promise<Page> {
     const page = await this.browser.newPage();
     await this.createPagesSnapshot();
-    this.selectPage(page);
+    await this.selectPage(page);
     this.#networkCollector.addPage(page);
     this.#consoleCollector.addPage(page);
     return page;
@@ -350,7 +351,7 @@ export class McpContext implements Context {
         this.logger(
           'Selected page closed, auto-switching to another open page',
         );
-        this.selectPage(openPages[0]);
+        void this.selectPage(openPages[0]);
         return openPages[0];
       }
       if (!page) {
@@ -372,6 +373,12 @@ export class McpContext implements Context {
     return page;
   }
 
+  #onPageClosed = (): void => {
+    this.#networkManager.unbind();
+    this.#dialog = undefined;
+    this.#textSnapshot = null;
+  };
+
   #dialogHandler = (dialog: Dialog): void => {
     this.#dialog = dialog;
   };
@@ -380,16 +387,26 @@ export class McpContext implements Context {
     return this.#selectedPage === page;
   }
 
-  selectPage(newPage: Page): void {
+  selectPage(newPage: Page): Promise<void> {
     const oldPage = this.#selectedPage;
+    if (this.#disposed || oldPage === newPage) return this.#binding;
     if (oldPage) {
       oldPage.off('dialog', this.#dialogHandler);
+      oldPage.off('close', this.#onPageClosed);
+      this.#dialog = undefined;
+      this.#textSnapshot = null;
     }
     this.#selectedPage = newPage;
     newPage.on('dialog', this.#dialogHandler);
+    newPage.on('close', this.#onPageClosed);
     this.#updateSelectedPageTimeouts();
-    // Reinitialize debugger for the new page
-    void this.reinitDebugger();
+    // A synchronous getSelectedPage() recovery can overlap an explicit switch.
+    this.#networkManager.unbind();
+    this.#binding = this.#binding.then(async () => {
+      await this.#debuggerContext.disable();
+      await this.#initDebugger(newPage);
+    });
+    return this.#binding;
   }
 
   #updateSelectedPageTimeouts() {
@@ -458,8 +475,11 @@ export class McpContext implements Context {
       );
     });
 
-    if (!this.#selectedPage || this.#pages.indexOf(this.#selectedPage) === -1) {
-      this.selectPage(this.#pages[0]);
+    if (
+      this.#pages.length > 0 &&
+      (!this.#selectedPage || this.#pages.indexOf(this.#selectedPage) === -1)
+    ) {
+      await this.selectPage(this.#pages[0]);
     }
 
     await this.detectOpenDevToolsWindows();
@@ -720,6 +740,7 @@ export class McpContext implements Context {
    * We need to ignore favicon request as they make our test flaky
    */
   async setUpNetworkCollectorForTesting() {
+    this.#networkCollector.dispose();
     this.#networkCollector = new NetworkCollector(this.browser, collect => {
       return {
         request: req => {

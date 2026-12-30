@@ -45,7 +45,7 @@ if (features.issues) {
 export const listConsoleMessages = defineTool({
   name: 'list_console_messages',
   description:
-    'List all console messages for the currently selected page since the last navigation.',
+    'List retained console messages for the selected page since the last navigation (up to 5000 per navigation).',
   annotations: {
     category: ToolCategory.DEBUGGING,
     readOnlyHint: true,

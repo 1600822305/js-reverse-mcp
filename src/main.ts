@@ -6,6 +6,8 @@
 
 import './polyfill.js';
 
+import {execFile, spawn} from 'node:child_process';
+
 import type {Channel} from './browser.js';
 import {
   ensureBrowserConnected,
@@ -14,6 +16,7 @@ import {
   hasEverConnected,
   onBrowserDisconnected,
   reconnectBrowser,
+  retargetBrowser,
 } from './browser.js';
 import {parseArguments} from './cli.js';
 import {features} from './features.js';
@@ -27,6 +30,7 @@ import {
   StdioServerTransport,
   type CallToolResult,
   SetLevelRequestSchema,
+  zod,
 } from './third_party/index.js';
 import * as advancedTools from './tools/advanced.js';
 import * as apiTools from './tools/api.js';
@@ -94,7 +98,7 @@ onBrowserDisconnected(() => {
   logger('Browser disconnected callback triggered');
   browserDisconnected = true;
   if (context) {
-    context.dispose();
+    void context.dispose();
   }
 });
 
@@ -115,6 +119,7 @@ async function getContext(): Promise<McpContext> {
       );
     }
     browserDisconnected = false;
+    await context?.dispose();
     // Force new context creation
     context = await McpContext.from(reconnected, logger, {
       experimentalDevToolsDebugging: devtools,
@@ -144,6 +149,7 @@ async function getContext(): Promise<McpContext> {
         });
 
   if (context?.browser !== browser) {
+    await context?.dispose();
     context = await McpContext.from(browser, logger, {
       experimentalDevToolsDebugging: devtools,
       experimentalIncludeAllPages: args.experimentalIncludeAllPages,
@@ -178,19 +184,30 @@ function registerTool(tool: ToolDefinition): void {
     },
     async (params): Promise<CallToolResult> => {
       const guard = await toolMutex.acquire();
+      let released = false;
       try {
         logger(`${tool.name} request: ${JSON.stringify(params, null, '  ')}`);
         const context = await getContext();
         logger(`${tool.name} context: resolved`);
         await context.detectOpenDevToolsWindows();
         const response = new McpResponse();
-        await tool.handler(
+        const pending = tool.handler(
           {
             params,
           },
           response,
           context,
         );
+        // Both wait handlers register their waiter synchronously before yielding.
+        // Let a subsequent action trigger it while keeping all mutations serialized.
+        if (
+          tool.name === networkWaitTools.waitForRequest.name ||
+          tool.name === networkWaitTools.waitForResponse.name
+        ) {
+          guard.dispose();
+          released = true;
+        }
+        await pending;
         try {
           const content = await response.handle(tool.name, context);
           return {
@@ -214,14 +231,7 @@ function registerTool(tool: ToolDefinition): void {
         const errMsg = err instanceof Error ? err.message : String(err);
         logger(`${tool.name} error: ${errMsg}`);
         // Check if this is a connection error - don't crash, return error
-        if (
-          errMsg.includes('transport closed') ||
-          errMsg.includes('disconnected') ||
-          errMsg.includes('Target closed') ||
-          errMsg.includes('Session closed') ||
-          errMsg.includes('Connection closed') ||
-          errMsg.includes('Protocol error')
-        ) {
+        if (!isBrowserConnected() && hasEverConnected()) {
           browserDisconnected = true;
           return {
             content: [
@@ -235,7 +245,7 @@ function registerTool(tool: ToolDefinition): void {
         }
         throw err;
       } finally {
-        guard.dispose();
+        if (!released) guard.dispose();
       }
     },
   );
@@ -278,10 +288,176 @@ for (const tool of tools) {
   registerTool(tool);
 }
 
+async function switchToBrowser(url: string): Promise<string> {
+  const guard = await toolMutex.acquire();
+  try {
+    return await switchBrowserLocked(url);
+  } finally {
+    guard.dispose();
+  }
+}
+
+async function switchBrowserLocked(url: string): Promise<string> {
+  (args as {browserUrl?: string}).browserUrl = url;
+  await retargetBrowser({
+    browserURL: url,
+    devtools: args.experimentalDevtools ?? false,
+  });
+  if (context) {
+    try {
+      await context.dispose();
+    } catch {
+      // stale context is best-effort cleanup
+    }
+  }
+  const fresh = await getContext();
+  const pages = await fresh.createPagesSnapshot();
+  const listing = pages.map((p, i) => `${i}: ${p.url()}`).join('\n');
+  return `Switched browser target to ${url}.\n\nPages:\n${listing || '(no pages open)'}`;
+}
+
+server.registerTool(
+  'switch_browser',
+  {
+    description:
+      'Switch the MCP server to a different browser debug endpoint at runtime (no session restart needed). Disconnects from the current browser and connects to the given CDP URL, e.g. "http://127.0.0.1:9223".',
+    inputSchema: {
+      browser_url: zod
+        .string()
+        .describe(
+          'CDP http endpoint of the target browser, e.g. "http://127.0.0.1:9223" or "http://[::1]:9222".',
+        ),
+    },
+  },
+  async (params): Promise<CallToolResult> => {
+    try {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: await switchToBrowser(String(params.browser_url)),
+          },
+        ],
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        content: [{type: 'text' as const, text: `Switch failed: ${msg}`}],
+        isError: true,
+      };
+    }
+  },
+);
+
+server.registerTool(
+  'launch_debug_browser',
+  {
+    description:
+      'Launch a browser executable with a remote debugging port enabled and switch the MCP server to it. Optionally kills a running browser process first (taskkill /T /F on the given PID), which turns that running instance into a debug-enabled one (its profile/cookies are preserved). Use this to make any new browser debuggable without touching session config.',
+    inputSchema: {
+      exe_path: zod
+        .string()
+        .describe(
+          'Full path to the browser executable, e.g. "C:\\...\\Tabbit Browser.exe".',
+        ),
+      port: zod
+        .number()
+        .describe(
+          'Remote debugging port to open, e.g. 9223. Must not be in use.',
+        ),
+      kill_pid: zod
+        .number()
+        .optional()
+        .describe(
+          'PID of a running browser process to kill first (taskkill /PID n /T /F kills the whole tree). Omit if the browser is not running.',
+        ),
+      extra_args: zod
+        .array(zod.string())
+        .optional()
+        .describe('Extra command-line arguments to pass to the browser.'),
+    },
+  },
+  async (params): Promise<CallToolResult> => {
+    try {
+      const exe = String(params.exe_path);
+      const port = Number(params.port);
+      if (params.kill_pid !== undefined && params.kill_pid !== null) {
+        await new Promise<void>((resolve, reject) => {
+          execFile(
+            'taskkill.exe',
+            ['/PID', String(params.kill_pid), '/T', '/F'],
+            err => (err ? reject(err) : resolve()),
+          );
+        });
+      }
+      const child = spawn(
+        exe,
+        [`--remote-debugging-port=${port}`, ...(params.extra_args ?? [])].map(
+          String,
+        ),
+        {detached: true, stdio: 'ignore'},
+      );
+      child.unref();
+      const url = `http://127.0.0.1:${port}`;
+      let lastErr: unknown;
+      for (let i = 0; i < 30; i++) {
+        await new Promise(r => setTimeout(r, 1000));
+        try {
+          const res = await fetch(`${url}/json/version`);
+          if (res.ok) {
+            lastErr = undefined;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      if (lastErr) {
+        throw lastErr;
+      }
+      const text = await switchToBrowser(url);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `Launched ${exe} with debug port ${port}.\n\n${text}`,
+          },
+        ],
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: `launch_debug_browser failed: ${msg}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  },
+);
+
 if (features.issues) {
   await loadIssueDescriptions();
 }
-const transport = new StdioServerTransport();
+// The SDK validates tool arguments asynchronously. Give each incoming
+// message its own turn so validation microtasks can enqueue the tool on
+// the FIFO mutex in wire order, even when stdin delivers several at once.
+// Do not await tool completion here: a later call may satisfy a pending wait.
+class OrderedStdioTransport extends StdioServerTransport {
+  override async start(): Promise<void> {
+    const dispatch = this.onmessage;
+    if (dispatch) {
+      this.onmessage = message => {
+        setImmediate(dispatch, message);
+      };
+    }
+    await super.start();
+  }
+}
+const transport = new OrderedStdioTransport();
 await server.connect(transport);
 logger('Chrome DevTools MCP Server connected');
 logDisclaimers();

@@ -91,13 +91,16 @@ type WithSymbolId<T> = T & {
   [stableIdSymbol]?: number;
 };
 
+const MAX_NAVIGATIONS = 3;
+const MAX_ITEMS = 5000;
+
 export class PageCollector<T> {
   #browser: Browser;
   #listenersInitializer: (
     collector: (item: T) => void,
   ) => ListenerMap<PageEvents>;
-  #listeners = new WeakMap<Page, ListenerMap>();
-  #maxNavigationSaved = 3;
+  #listeners = new Map<Page, ListenerMap>();
+  #disposed = false;
   #includeAllPages?: boolean;
 
   /**
@@ -119,6 +122,7 @@ export class PageCollector<T> {
 
   async init() {
     const pages = await this.#browser.pages(this.#includeAllPages);
+    if (this.#disposed) return;
     for (const page of pages) {
       this.addPage(page);
     }
@@ -128,6 +132,10 @@ export class PageCollector<T> {
   }
 
   dispose() {
+    this.#disposed = true;
+    for (const page of this.#listeners.keys()) {
+      this.cleanupPageDestroyed(page);
+    }
     this.#browser.off('targetcreated', this.#onTargetCreated);
     this.#browser.off('targetdestroyed', this.#onTargetDestroyed);
   }
@@ -149,13 +157,20 @@ export class PageCollector<T> {
   };
 
   public addPage(page: Page) {
+    if (this.#disposed || page.isClosed() || this.storage.has(page)) return;
     this.#initializePage(page);
+    this.onPageAdded(page);
+  }
+
+  protected onPageAdded(_page: Page): void {
+    // Subclasses may subscribe to additional CDP events.
+  }
+
+  protected releaseItems(_items: T[]): void {
+    // Only collectors owning remote handles need explicit release.
   }
 
   #initializePage(page: Page) {
-    if (this.storage.has(page)) {
-      return;
-    }
     const idGenerator = createIdGenerator();
     const storedLists: Array<Array<WithSymbolId<T>>> = [[]];
     this.storage.set(page, storedLists);
@@ -164,10 +179,15 @@ export class PageCollector<T> {
       const withId = value as WithSymbolId<T>;
       withId[stableIdSymbol] = idGenerator();
 
-      const navigations = this.storage.get(page) ?? [[]];
-      navigations[0].push(withId);
+      const current = storedLists[0];
+      current.push(withId);
+      if (current.length > MAX_ITEMS) {
+        // Evict in batches to avoid shifting the entire array on every event.
+        this.releaseItems(current.splice(0, MAX_ITEMS / 10));
+      }
     });
 
+    listeners.close = () => this.cleanupPageDestroyed(page);
     listeners['framenavigated'] = (frame: Frame) => {
       // Only split the storage on main frame navigation
       if (frame !== page.mainFrame()) {
@@ -183,14 +203,19 @@ export class PageCollector<T> {
     this.#listeners.set(page, listeners);
   }
 
-  protected splitAfterNavigation(page: Page) {
+  protected splitAfterNavigation(
+    page: Page,
+    next: Array<WithSymbolId<T>> = [],
+  ) {
     const navigations = this.storage.get(page);
     if (!navigations) {
       return;
     }
     // Add the latest navigation first
-    navigations.unshift([]);
-    navigations.splice(this.#maxNavigationSaved);
+    navigations.unshift(next);
+    for (const expired of navigations.splice(MAX_NAVIGATIONS)) {
+      this.releaseItems(expired);
+    }
   }
 
   protected cleanupPageDestroyed(page: Page) {
@@ -199,6 +224,10 @@ export class PageCollector<T> {
       for (const [name, listener] of Object.entries(listeners)) {
         page.off(name, listener as Handler<unknown>);
       }
+    }
+    this.#listeners.delete(page);
+    for (const items of this.storage.get(page) ?? []) {
+      this.releaseItems(items);
     }
     this.storage.delete(page);
   }
@@ -214,10 +243,8 @@ export class PageCollector<T> {
     }
 
     const data: T[] = [];
-    for (let index = this.#maxNavigationSaved; index >= 0; index--) {
-      if (navigations[index]) {
-        data.push(...navigations[index]);
-      }
+    for (let index = navigations.length - 1; index >= 0; index--) {
+      for (const item of navigations[index]) data.push(item);
     }
     return data;
   }
@@ -265,8 +292,21 @@ export class ConsoleCollector extends PageCollector<
 > {
   #subscribedPages = new WeakMap<Page, PageIssueSubscriber>();
 
-  override addPage(page: Page): void {
-    super.addPage(page);
+  protected override releaseItems(
+    items: Array<ConsoleMessage | Error | AggregatedIssue>,
+  ) {
+    for (const item of items) {
+      if ('args' in item) {
+        for (const handle of item.args()) {
+          void handle.dispose().catch(() => {
+            // Navigation may already have destroyed the execution context.
+          });
+        }
+      }
+    }
+  }
+
+  protected override onPageAdded(page: Page): void {
     if (!features.issues) {
       return;
     }
@@ -394,10 +434,7 @@ class PageIssueSubscriber {
 
 export class NetworkCollector extends PageCollector<HTTPRequest> {
   #initiators = new WeakMap<Page, Map<string, RequestInitiator>>();
-  #cdpListeners = new WeakMap<
-    Page,
-    (event: Protocol.Network.RequestWillBeSentEvent) => void
-  >();
+  #removeCdpListener = new WeakMap<Page, () => void>();
 
   constructor(
     browser: Browser,
@@ -415,8 +452,7 @@ export class NetworkCollector extends PageCollector<HTTPRequest> {
     super(browser, listeners, includeAllPages);
   }
 
-  override addPage(page: Page): void {
-    super.addPage(page);
+  protected override onPageAdded(page: Page): void {
     this.#setupInitiatorCollection(page);
   }
 
@@ -434,30 +470,28 @@ export class NetworkCollector extends PageCollector<HTTPRequest> {
     ): void => {
       if (event.initiator) {
         initiatorMap.set(event.requestId, event.initiator as RequestInitiator);
+        if (initiatorMap.size > MAX_ITEMS) {
+          for (const key of initiatorMap.keys()) {
+            initiatorMap.delete(key);
+            if (initiatorMap.size <= MAX_ITEMS * 0.9) break;
+          }
+        }
       }
     };
-
-    this.#cdpListeners.set(page, onRequestWillBeSent);
 
     // @ts-expect-error _client is internal Puppeteer API
     const client = page._client() as CDPSession;
     client.on('Network.requestWillBeSent', onRequestWillBeSent);
+    this.#removeCdpListener.set(page, () => {
+      client.off('Network.requestWillBeSent', onRequestWillBeSent);
+    });
   }
 
   protected override cleanupPageDestroyed(page: Page): void {
     super.cleanupPageDestroyed(page);
 
-    const listener = this.#cdpListeners.get(page);
-    if (listener) {
-      try {
-        // @ts-expect-error _client is internal Puppeteer API
-        const client = page._client() as CDPSession;
-        client.off('Network.requestWillBeSent', listener);
-      } catch {
-        // Page might already be closed
-      }
-    }
-    this.#cdpListeners.delete(page);
+    this.#removeCdpListener.get(page)?.();
+    this.#removeCdpListener.delete(page);
     this.#initiators.delete(page);
   }
 
@@ -489,7 +523,7 @@ export class NetworkCollector extends PageCollector<HTTPRequest> {
   }
 
   override splitAfterNavigation(page: Page) {
-    const navigations = this.storage.get(page) ?? [];
+    const navigations = this.storage.get(page);
     if (!navigations) {
       return;
     }
@@ -504,13 +538,10 @@ export class NetworkCollector extends PageCollector<HTTPRequest> {
 
     // Keep all requests since the last navigation request including that
     // navigation request itself.
-    // Keep the reference
-    if (lastRequestIdx !== -1) {
-      const fromCurrentNavigation = requests.splice(lastRequestIdx);
-      navigations.unshift(fromCurrentNavigation);
-    } else {
-      navigations.unshift([]);
-    }
+    super.splitAfterNavigation(
+      page,
+      lastRequestIdx === -1 ? [] : requests.splice(lastRequestIdx),
+    );
 
     // Clear old initiator data on navigation
     const initiatorMap = this.#initiators.get(page);
