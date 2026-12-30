@@ -1,0 +1,3822 @@
+{
+  "recorded": "2026-12-31",
+  "server": {
+    "name": "chrome_devtools",
+    "title": "Chrome DevTools MCP server",
+    "version": "0.10.2"
+  },
+  "packageVersion": "1.0.0",
+  "baselineCommit": "1b984f4f78531365a02d9e417ef348dc6cd30bd5",
+  "mainCommit": "269d08d914e64a5d6350184ad64f89e4d9891d50",
+  "redacted": [
+    "firebase_login.inputSchema.properties.apiKey.default"
+  ],
+  "tools": [
+    {
+      "name": "add_network_rule",
+      "description": "Adds a network interception rule (replaces the old intercept_requests). Rules are evaluated by a single shared Fetch handler, so multiple rules coexist without clobbering each other. Supports both the Request and Response stages, so you can inspect/rewrite real response bodies — not just mock or modify outgoing requests.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "urlPattern": {
+            "type": "string",
+            "description": "URL matcher. Glob with * by default; substring match when no * is present; JS regex when isRegex=true."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false,
+            "description": "Treat urlPattern as a JavaScript regular expression."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "modifyRequest",
+              "modifyResponse",
+              "mock",
+              "block"
+            ],
+            "description": "continue (just observe), modifyRequest, modifyResponse, mock (fulfill without hitting server), block."
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "Request",
+              "Response"
+            ],
+            "description": "Interception stage. Defaults to Response for modifyResponse, otherwise Request."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "HTTP methods to match (e.g. [\"GET\",\"POST\"]). Empty = any."
+          },
+          "resourceTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CDP resource types to match (e.g. [\"XHR\",\"Fetch\"]). Empty = any."
+          },
+          "requestHeaderContains": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Extra match: each named request header must contain the substring (case-insensitive), e.g. {\"authorization\":\"Bearer\"}."
+          },
+          "requestBodyContains": {
+            "type": "string",
+            "description": "Extra match: the request body must contain this substring (case-insensitive)."
+          },
+          "responseHeaderContains": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Extra match: each named response header must contain the substring (Response stage only)."
+          },
+          "setUrl": {
+            "type": "string",
+            "description": "Redirect the request to this URL (modifyRequest)."
+          },
+          "setMethod": {
+            "type": "string",
+            "description": "Override the HTTP method (modifyRequest)."
+          },
+          "setHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers to add/override (modifyRequest/modifyResponse)."
+          },
+          "removeHeaders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Header names to remove (modifyRequest/modifyResponse)."
+          },
+          "setRequestBody": {
+            "type": "string",
+            "description": "Replacement request body (modifyRequest)."
+          },
+          "responseStatus": {
+            "type": "integer",
+            "description": "Response status code (mock/modifyResponse)."
+          },
+          "responseHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers (mock/modifyResponse)."
+          },
+          "responseBody": {
+            "type": "string",
+            "description": "Response body as UTF-8 text (mock, or modifyResponse to fully replace the body)."
+          },
+          "responseBodyBase64": {
+            "type": "string",
+            "description": "Response body as base64 (mock/modifyResponse). Use for binary payloads (images, protobuf, fonts). Takes precedence over responseBody."
+          },
+          "responseBodyFile": {
+            "type": "string",
+            "description": "Path to a local file whose bytes become the response body (mock/modifyResponse). Read as binary; takes precedence over responseBody and responseBodyBase64."
+          },
+          "delayMs": {
+            "type": "integer",
+            "default": 0,
+            "description": "Delay before fulfilling, in milliseconds (mock/modifyResponse)."
+          },
+          "failReason": {
+            "type": "string",
+            "description": "CDP error reason for block action (default BlockedByClient), e.g. AccessDenied, ConnectionRefused, TimedOut."
+          },
+          "ruleId": {
+            "type": "string",
+            "description": "Custom rule id. Auto-generated when omitted."
+          }
+        },
+        "required": [
+          "urlPattern",
+          "action"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Add Network Rule",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "analyze_encoded_string",
+      "description": "Analyzes a string to detect its encoding type (Base64, Hex, JWT, URL encoding, etc.) and attempts to decode it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "The encoded string to analyze."
+          },
+          "tryDecode": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to attempt decoding (default: true)."
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Analyze Encoded String",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "api_request",
+      "description": "Make an HTTP request from the browser context. Supports custom method, headers, body, and automatic token injection. The request is executed inside the browser page using fetch(), so it shares cookies and origin with the page. Use tokenName or the active token for automatic auth header injection.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The URL to request. Can be relative (e.g. \"/_backend/...\") or absolute."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "HEAD",
+              "OPTIONS"
+            ],
+            "default": "POST",
+            "description": "HTTP method (default: POST)."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Custom headers to include. Common ones like content-type are auto-set for JSON."
+          },
+          "body": {
+            "type": "string",
+            "description": "Request body. For JSON, pass a JSON string. For form data, pass URL-encoded string."
+          },
+          "jsonBody": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Request body as a JSON object (alternative to body string). Will be JSON.stringify-ed automatically."
+          },
+          "tokenName": {
+            "type": "string",
+            "description": "Name of a saved token to use. If omitted, uses the active token."
+          },
+          "tokenHeader": {
+            "type": "string",
+            "default": "x-auth-token",
+            "description": "Header name for the auth token (default: \"x-auth-token\"). Use \"Authorization\" for Bearer tokens."
+          },
+          "includeTokenInBody": {
+            "type": "boolean",
+            "default": false,
+            "description": "If true, also includes the token as \"auth_token\" field in the JSON body."
+          },
+          "maxResponseLength": {
+            "type": "integer",
+            "default": 2000,
+            "description": "Maximum response body length to return (default: 2000). Set to 0 for unlimited."
+          },
+          "connectProtocol": {
+            "type": "boolean",
+            "default": false,
+            "description": "If true, adds connect-protocol-version: 1 header (for gRPC-Connect APIs)."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "API Request",
+        "readOnlyHint": false,
+        "category": "network"
+      }
+    },
+    {
+      "name": "batch_replay",
+      "description": "Replays multiple requests in sequence and summarises each response. Source the requests either from captured ids (requestIds, from search_network) or from a HAR file on disk (harFile, e.g. one exported by export_har). HAR entries can be narrowed by urlPattern/methods/limit. Useful for re-running a recorded flow or fuzzing a sequence of signed API calls. Cookies/auth are included via the page context.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Numeric request ids from search_network to replay in order."
+          },
+          "harFile": {
+            "type": "string",
+            "description": "Path to a HAR file; its log.entries[].request entries are replayed."
+          },
+          "urlPattern": {
+            "type": "string",
+            "description": "Only replay HAR entries whose URL matches this glob/substring."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false,
+            "description": "Treat urlPattern as a regular expression."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only replay HAR entries with these HTTP methods."
+          },
+          "setHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers to add/override on every replayed request."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "description": "Maximum number of requests to replay (default 20)."
+          },
+          "delayMs": {
+            "type": "integer",
+            "default": 0,
+            "description": "Delay between requests in milliseconds (default 0)."
+          },
+          "maxResponseLength": {
+            "type": "integer",
+            "default": 500,
+            "description": "Max response body characters to show per request (default 500)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Batch Replay",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "beautify_script",
+      "description": "Beautifies minified/compressed JavaScript code to make it more readable. Supports automatic indentation, line breaks, and formatting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scriptId": {
+            "type": "string",
+            "description": "The script ID to beautify (from list_scripts). If not provided, use the code parameter."
+          },
+          "code": {
+            "type": "string",
+            "description": "JavaScript code to beautify. Use this if you want to beautify a code snippet instead of a full script."
+          },
+          "indentSize": {
+            "type": "integer",
+            "default": 2,
+            "description": "Number of spaces for indentation (default: 2)."
+          },
+          "maxLineLength": {
+            "type": "integer",
+            "default": 80,
+            "description": "Maximum line length before wrapping (default: 80)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Beautify Script",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "break_on_attribute_modified",
+      "description": "Sets a breakpoint that triggers when any attribute of an element is modified. Useful for tracking hidden field changes, class modifications, etc.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selector": {
+            "type": "string",
+            "description": "CSS selector for the element to monitor (e.g., \"input[name=token]\", \"#hidden-field\")."
+          }
+        },
+        "required": [
+          "selector"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Break on Attribute Modified",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "break_on_node_removed",
+      "description": "Sets a breakpoint that triggers when an element is about to be removed from the DOM.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selector": {
+            "type": "string",
+            "description": "CSS selector for the element to monitor."
+          }
+        },
+        "required": [
+          "selector"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Break on Node Removed",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "break_on_subtree_modified",
+      "description": "Sets a breakpoint that triggers when the DOM subtree of an element is modified (child added/removed). Useful for tracking dynamic content changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selector": {
+            "type": "string",
+            "description": "CSS selector for the element to monitor (e.g., \"#container\", \".form-wrapper\", \"body\")."
+          }
+        },
+        "required": [
+          "selector"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Break on Subtree Modified",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "break_on_xhr",
+      "description": "Sets a breakpoint that triggers when an XHR/Fetch request URL contains the specified string.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "URL pattern to break on (partial match)."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Break on XHR",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "clear_browser_cache",
+      "description": "Clears the browser HTTP cache via CDP Network.clearBrowserCache so the next requests hit the network.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Clear Browser Cache",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "clear_cookies",
+      "description": "Clears all browser cookies via CDP Network.clearBrowserCookies. Useful for reproducing a fresh, logged-out session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Clear Cookies",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "clear_network_conditions",
+      "description": "Resets network emulation (back online, no throttling) and clears any User-Agent override and extra headers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Clear Network Conditions",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "decode_protobuf",
+      "description": "Decode protobuf binary without a .proto schema. Provide inline data (hex/base64) OR a url to fetch and decode (e.g. gRPC-Connect responses). Analyzes wire format to extract field numbers, types, and values, including nested messages.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Protobuf data as hex string (e.g. \"0a0548656c6c6f\") or base64 string. Provide either data or url."
+          },
+          "url": {
+            "type": "string",
+            "description": "URL to fetch and decode the response as protobuf (gRPC-Connect/application/proto). Provide either data or url."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "hex",
+              "base64",
+              "auto"
+            ],
+            "default": "auto",
+            "description": "Input format for data (default: auto-detect)."
+          },
+          "maxDepth": {
+            "type": "integer",
+            "default": 3,
+            "description": "Maximum depth for nested message decoding (default: 3)."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "GET",
+              "POST"
+            ],
+            "default": "POST",
+            "description": "HTTP method when fetching url (default: POST)."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Custom headers when fetching url."
+          },
+          "body": {
+            "type": "string",
+            "description": "Request body when fetching url (hex-encoded protobuf or JSON)."
+          },
+          "bodyFormat": {
+            "type": "string",
+            "enum": [
+              "hex",
+              "json",
+              "raw"
+            ],
+            "default": "json",
+            "description": "Format of the request body when fetching url."
+          },
+          "skipBytes": {
+            "type": "integer",
+            "default": 0,
+            "description": "Number of bytes to skip at the start of the fetched response (e.g. 5 for gRPC-Connect frame header)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Decode Protobuf",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "decode_response",
+      "description": "Decodes a captured response body (by numeric id from search_network) as schema-less protobuf or gRPC-web/gRPC-Connect. Reads the already-captured body from the network store (no re-fetch, so one-time/signed responses still decode) and, for gRPC-web, splits the length-prefixed frames and shows the trailer metadata.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "integer",
+            "description": "Numeric request id from search_network."
+          },
+          "as": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "protobuf",
+              "grpc-web"
+            ],
+            "default": "auto",
+            "description": "How to interpret the body. auto detects gRPC-web framing from the content-type/frame header, otherwise decodes as raw protobuf."
+          },
+          "maxDepth": {
+            "type": "integer",
+            "default": 3,
+            "description": "Maximum depth for nested message decoding (default 3)."
+          }
+        },
+        "required": [
+          "requestId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Decode Response",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "delete_cookie",
+      "description": "Deletes cookies matching the given name (optionally scoped by url, domain and path) via CDP Network.deleteCookies.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of the cookie(s) to delete."
+          },
+          "url": {
+            "type": "string",
+            "description": "Scope deletion to this URL."
+          },
+          "domain": {
+            "type": "string",
+            "description": "Scope deletion to this domain."
+          },
+          "path": {
+            "type": "string",
+            "description": "Scope deletion to this path."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Delete Cookie",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "delete_token",
+      "description": "Delete a saved token by name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the token to delete."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Delete Token",
+        "readOnlyHint": false,
+        "category": "network"
+      }
+    },
+    {
+      "name": "deobfuscate",
+      "description": "AST-based JavaScript deobfuscation (powered by Babel). Parses the code into an AST and applies scope-safe transforms: variable renaming, constant folding, dead/unreachable code elimination, and string/number normalization. Far more reliable than regex-based approaches because it understands scopes and never rewrites string contents or unrelated identifiers. Provide a scriptId (from list_scripts) or a raw code snippet. Use beautify_script if you only want pretty-printing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scriptId": {
+            "type": "string",
+            "description": "The script ID to deobfuscate (from list_scripts)."
+          },
+          "code": {
+            "type": "string",
+            "description": "JavaScript code to deobfuscate. Use this for a snippet instead of a full script."
+          },
+          "renameVariables": {
+            "type": "boolean",
+            "default": true,
+            "description": "Rename obfuscated identifiers (e.g. _0x3f2a) to readable names using scope-safe renaming (default: true)."
+          },
+          "foldConstants": {
+            "type": "boolean",
+            "default": true,
+            "description": "Evaluate constant expressions like 2*60*60 or \"a\"+\"b\" to their literal value (default: true)."
+          },
+          "removeDeadCode": {
+            "type": "boolean",
+            "default": true,
+            "description": "Remove dead branches (if(false){}) and unreachable code after return/throw/break/continue (default: true)."
+          },
+          "simplifyStrings": {
+            "type": "boolean",
+            "default": true,
+            "description": "Normalize literals: decode \\xNN/\\uNNNN escapes, convert hex/octal/binary numbers to decimal, and rewrite obj[\"prop\"] to obj.prop (default: true)."
+          },
+          "aggressive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also rename _0x-prefixed non-hex names and short 1-2 char identifiers. May reduce readability of intentional short names (default: false)."
+          },
+          "preserveShortNames": {
+            "type": "boolean",
+            "default": true,
+            "description": "When aggressive renaming is on, keep common loop counters i/j/k unchanged (default: true)."
+          },
+          "maxOutputLength": {
+            "type": "number",
+            "default": 20000,
+            "description": "Maximum number of characters of deobfuscated code to return. Set to 0 for unlimited (default: 20000)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Deobfuscate (AST)",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "detect_encryption",
+      "description": "Detects encryption algorithms, crypto libraries, and encoding methods. By default (scope=\"page\") scans runtime page globals; set scope to \"scripts\" or \"both\" to also search loaded script sources for crypto function definitions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "page",
+              "scripts",
+              "both"
+            ],
+            "default": "page",
+            "description": "What to scan: \"page\" = runtime global objects/patterns (fast, default), \"scripts\" = crypto function definitions in loaded script sources (scans every loaded script), \"both\" = run both."
+          },
+          "deep": {
+            "type": "boolean",
+            "default": false,
+            "description": "For the page scan: perform deep scan including all object properties (slower but more thorough)."
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "For the scripts scan: custom keywords to search for. Defaults to common crypto terms."
+          },
+          "maxResults": {
+            "type": "integer",
+            "default": 30,
+            "description": "For the scripts scan: maximum number of results per keyword (default: 30)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Detect Encryption",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "diff_globals",
+      "description": "Compares current global variables with a previous snapshot. Shows added, removed, and changed variables. Use after snapshot_globals to find what changed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "snapshotId": {
+            "type": "string",
+            "default": "default",
+            "description": "ID of the snapshot to compare with (default: \"default\")."
+          },
+          "showUnchanged": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to show unchanged variables (default: false)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Diff Globals",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "encode_protobuf",
+      "description": "Encode data to protobuf binary format without a .proto schema. Specify field numbers, types, and values to build a protobuf message. Returns hex and base64 encoded output.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "description": "Field number (1-based)."
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "varint",
+                    "string",
+                    "bytes",
+                    "int32",
+                    "int64",
+                    "float",
+                    "double",
+                    "bool",
+                    "message"
+                  ],
+                  "description": "Field type."
+                },
+                "value": {
+                  "description": "Field value. For varint/int32/int64: number. For string: text. For bytes: hex string. For bool: true/false. For message: nested fields array."
+                }
+              },
+              "required": [
+                "number",
+                "type"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Array of fields to encode."
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Encode Protobuf",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "evaluate_on_callframe",
+      "description": "Evaluates a JavaScript expression in the context of a specific call frame while paused. This allows you to inspect variables and execute code in the paused scope.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string",
+            "description": "The JavaScript expression to evaluate."
+          },
+          "frameIndex": {
+            "type": "integer",
+            "default": 0,
+            "description": "The call frame index to evaluate in (0 = top frame, default: 0)."
+          }
+        },
+        "required": [
+          "expression"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Evaluate on Call Frame",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "evaluate_script",
+      "description": "Evaluate a JavaScript function inside the currently selected page. Returns the response as JSON\nso returned values have to JSON-serializable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "function": {
+            "type": "string",
+            "description": "A JavaScript function declaration to be executed by the tool in the currently selected page.\nExample without arguments: `() => {\n  return document.title\n}` or `async () => {\n  return await fetch(\"example.com\")\n}`.\nExample with arguments: `(el) => {\n  return el.innerText;\n}`\n"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uid": {
+                  "type": "string",
+                  "description": "The uid of an element on the page from the page content snapshot"
+                }
+              },
+              "required": [
+                "uid"
+              ],
+              "additionalProperties": false
+            },
+            "description": "An optional list of arguments to pass to the function."
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "category": "debugging"
+      }
+    },
+    {
+      "name": "export_har",
+      "description": "Exports captured network traffic as a HAR 1.2 file (optionally filtered and including response bodies).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "urlPattern": {
+            "type": "string",
+            "description": "Only include requests matching this URL pattern."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false
+          },
+          "includeBodies": {
+            "type": "boolean",
+            "default": true,
+            "description": "Fetch and embed response bodies (default true)."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Filename to save the HAR as. Defaults to capture.har."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 1000,
+            "description": "Maximum number of requests to export (default 1000)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Export HAR",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "extract",
+      "description": "Unified web content extraction. Use `type` to choose a mode: \"elements\" (CSS selector -> text/attribute/innerHTML of each match), \"structured\" (a `fields` map of name->selector, optionally repeated over a `containerSelector` to return a list; each field can also pull an attribute or innerHTML), \"links\" (anchor tags, optional urlPattern filter and container), \"table\" (headers + rows) or \"textBlocks\" (page sections grouped by headings). The default type \"auto\" picks \"structured\" when `fields` is given, otherwise \"elements\". Optionally click an element first (clickSelector) and wait (waitForSelector / waitMs) before extracting, e.g. to load more content or switch tabs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "elements",
+              "structured",
+              "links",
+              "table",
+              "textBlocks"
+            ],
+            "default": "auto",
+            "description": "Extraction mode. \"auto\" (default) infers structured when `fields` is provided, otherwise elements."
+          },
+          "selector": {
+            "type": "string",
+            "description": "CSS selector. Required for type \"elements\"; for type \"table\" it selects the table(s) (default \"table\")."
+          },
+          "attribute": {
+            "type": "string",
+            "description": "For type \"elements\": attribute to extract (e.g. \"href\", \"src\"). If omitted, extracts text content."
+          },
+          "returnHtml": {
+            "type": "boolean",
+            "default": false,
+            "description": "For type \"elements\": return innerHTML instead of text content."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of items to extract (applies to \"elements\" and to \"structured\" lists)."
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "selector": {
+                      "type": "string"
+                    },
+                    "attribute": {
+                      "type": "string"
+                    },
+                    "html": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "selector"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "description": "For type \"structured\": map of field name -> CSS selector, or -> {selector, attribute?, html?} to pull an attribute or innerHTML instead of text. Example: {\"title\":\"h1\",\"img\":{\"selector\":\"img\",\"attribute\":\"src\"}}. Providing this triggers structured mode under \"auto\"."
+          },
+          "containerSelector": {
+            "type": "string",
+            "description": "For \"structured\": repeating container selector to return a list of items. For \"links\": container to search within (default whole page). For \"textBlocks\": content container (default \"body\")."
+          },
+          "urlPattern": {
+            "type": "string",
+            "description": "For type \"links\": regex pattern to filter URLs."
+          },
+          "includeText": {
+            "type": "boolean",
+            "default": true,
+            "description": "For type \"links\": include link text in results (default: true)."
+          },
+          "tableIndex": {
+            "type": "integer",
+            "default": 0,
+            "description": "For type \"table\": index of the table if multiple match (default: 0)."
+          },
+          "hasHeader": {
+            "type": "boolean",
+            "default": true,
+            "description": "For type \"table\": treat the first row as a header row (default: true)."
+          },
+          "headingLevel": {
+            "type": "string",
+            "default": "h1,h2,h3,h4,h5,h6",
+            "description": "For type \"textBlocks\": heading selectors that start a section (default: \"h1,h2,h3,h4,h5,h6\")."
+          },
+          "includeSubheadings": {
+            "type": "boolean",
+            "default": true,
+            "description": "For type \"textBlocks\": include subheadings within each section (default: true)."
+          },
+          "clickSelector": {
+            "type": "string",
+            "description": "Optional: click this element before extracting (e.g. a \"load more\" button or a tab)."
+          },
+          "waitForSelector": {
+            "type": "string",
+            "description": "Optional: after clicking, wait until this selector appears (max 10s) before extracting."
+          },
+          "waitMs": {
+            "type": "integer",
+            "default": 0,
+            "description": "Optional: milliseconds to wait after clicking before extracting (default: 0)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Extract",
+        "readOnlyHint": false,
+        "category": "scraping"
+      }
+    },
+    {
+      "name": "extract_form_data",
+      "description": "Extract form structure and current values, including hidden fields. By default returns all matching forms; pass formIndex to inspect a single form. Password values are masked unless maskPasswords is set to false.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "formSelector": {
+            "type": "string",
+            "default": "form",
+            "description": "CSS selector for the form(s) (default: \"form\")."
+          },
+          "formIndex": {
+            "type": "integer",
+            "description": "Index of a single form to inspect when multiple forms match. When omitted, all matching forms are returned."
+          },
+          "maskPasswords": {
+            "type": "boolean",
+            "default": true,
+            "description": "Mask password field values as \"********\" instead of returning the plaintext value (default: true)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Extract Form Data",
+        "readOnlyHint": true,
+        "category": "scraping"
+      }
+    },
+    {
+      "name": "extract_metadata",
+      "description": "Extract page metadata including JSON-LD, Open Graph, Twitter cards, and standard meta tags.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Extract Metadata",
+        "readOnlyHint": true,
+        "category": "scraping"
+      }
+    },
+    {
+      "name": "extract_page_token",
+      "description": "Extract authentication tokens from the current page. Searches React fiber state, cookies, localStorage, and common global variables for auth tokens. Optionally saves the found token.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "saveName": {
+            "type": "string",
+            "description": "If provided, save the found token with this name."
+          },
+          "setActive": {
+            "type": "boolean",
+            "default": false,
+            "description": "If true and saveName is provided, set as active token."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Extract Page Token",
+        "readOnlyHint": true,
+        "category": "network"
+      }
+    },
+    {
+      "name": "find_in_script",
+      "description": "Finds a string in a specific script and returns its exact line/column position with surrounding context. Ideal for setting breakpoints in minified files where the entire code is on one line.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scriptId": {
+            "type": "string",
+            "description": "The script ID to search in (from list_scripts)."
+          },
+          "query": {
+            "type": "string",
+            "description": "The string to find in the script."
+          },
+          "contextChars": {
+            "type": "integer",
+            "default": 100,
+            "description": "Number of characters to show before and after the match (default: 100)."
+          },
+          "occurrence": {
+            "type": "integer",
+            "default": 1,
+            "description": "Which occurrence to find (1 = first, 2 = second, etc.)."
+          },
+          "caseSensitive": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether the search is case-sensitive (default: true)."
+          }
+        },
+        "required": [
+          "scriptId",
+          "query"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Find in Script",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "firebase_login",
+      "description": "Login with email/password using Firebase Auth and save the resulting token. Useful for quickly switching between accounts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Email address to login with."
+          },
+          "password": {
+            "type": "string",
+            "description": "Password."
+          },
+          "apiKey": {
+            "type": "string",
+            "default": "[REDACTED]",
+            "description": "Firebase API key (default: Windsurf key)."
+          },
+          "saveName": {
+            "type": "string",
+            "description": "Name to save the token as."
+          },
+          "setActive": {
+            "type": "boolean",
+            "default": true,
+            "description": "Set as active token (default: true)."
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "saveName"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Firebase Login",
+        "readOnlyHint": false,
+        "category": "network"
+      }
+    },
+    {
+      "name": "get_console_message",
+      "description": "Gets a console message by its ID. You can get all messages by calling list_console_messages.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "msgid": {
+            "type": "number",
+            "description": "The msgid of a console message on the page from the listed console messages"
+          }
+        },
+        "required": [
+          "msgid"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "category": "debugging"
+      }
+    },
+    {
+      "name": "get_cookies",
+      "description": "Reads cookies via the CDP Network domain, including httpOnly cookies (where auth/session tokens usually live) with full attributes. By default returns cookies for the current page; pass `urls` to scope to specific URLs, or `nameContains` to filter by name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Restrict to cookies that would be sent to these URLs."
+          },
+          "nameContains": {
+            "type": "string",
+            "description": "Only return cookies whose name contains this substring."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Get Cookies",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "get_paused_info",
+      "description": "Gets information about the current paused state including call stack, current location, and scope variables. Use this after a breakpoint is hit to understand the execution context.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "includeScopes": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to include scope variables (default: true)."
+          },
+          "maxScopeDepth": {
+            "type": "integer",
+            "default": 2,
+            "description": "Maximum scope depth to traverse (default: 2)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Get Paused Info",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "get_response_body",
+      "description": "Fetches the full response body of a captured request by its numeric id (from search_network). Binary bodies are returned as base64.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "integer",
+            "description": "Numeric request id from search_network."
+          },
+          "maxLength": {
+            "type": "integer",
+            "default": 20000,
+            "description": "Maximum characters to return (default 20000, 0 = unlimited)."
+          }
+        },
+        "required": [
+          "requestId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Get Response Body",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "get_script_source",
+      "description": "Gets the source code of a JavaScript script by its script ID. Supports line range (for normal files) or character offset (for minified single-line files). Use list_scripts first to find the script ID.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scriptId": {
+            "type": "string",
+            "description": "The script ID (from list_scripts) to get the source code for."
+          },
+          "startLine": {
+            "type": "integer",
+            "description": "Start line number (1-based). Use for multi-line files."
+          },
+          "endLine": {
+            "type": "integer",
+            "description": "End line number (1-based). Use for multi-line files."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Character offset to start from (0-based). Use for minified single-line files."
+          },
+          "length": {
+            "type": "integer",
+            "default": 1000,
+            "description": "Number of characters to return when using offset (default: 1000)."
+          }
+        },
+        "required": [
+          "scriptId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Get Script Source",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "get_storage",
+      "description": "Gets browser storage data including cookies, localStorage, and sessionStorage. Cookies are read via the Chrome DevTools Protocol (Network.getCookies), so httpOnly cookies (where auth/session tokens usually live) are included, along with rich attributes (domain, path, httpOnly, secure, sameSite, expires, etc.). localStorage and sessionStorage are read from the page context.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "all",
+              "cookies",
+              "localStorage",
+              "sessionStorage"
+            ],
+            "default": "all",
+            "description": "Which storage to retrieve (default: all)."
+          },
+          "filter": {
+            "type": "string",
+            "description": "Optional filter string to match against keys/names."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Get Storage",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "hook_crypto_functions",
+      "description": "Automatically hooks common crypto library functions to log encryption/decryption calls. Supports CryptoJS, JSEncrypt, Web Crypto API, and more.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CryptoJS",
+                "JSEncrypt",
+                "WebCrypto",
+                "all"
+              ]
+            },
+            "default": [
+              "all"
+            ],
+            "description": "Which libraries to hook. Options: CryptoJS, JSEncrypt, WebCrypto, all"
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Hook Crypto Functions",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "hook_function",
+      "description": "Hooks a JavaScript function to log its calls, arguments, and return values. Useful for understanding how functions are used without setting breakpoints.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The function to hook. Can be: global function name (\"fetch\"), object method (\"XMLHttpRequest.prototype.open\"), or path (\"window.app.api.request\")."
+          },
+          "logArgs": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to log function arguments (default: true)."
+          },
+          "logResult": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to log return value (default: true)."
+          },
+          "logStack": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to log call stack (default: false)."
+          },
+          "hookId": {
+            "type": "string",
+            "description": "Custom identifier for this hook. Used to unhook later. Defaults to target name."
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Hook Function",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "inspect_object",
+      "description": "Deeply inspects a JavaScript object, showing its properties, prototype chain, and methods. Useful for understanding object structure.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string",
+            "description": "JavaScript expression to evaluate and inspect (e.g., \"window.app\", \"document.body\", \"myObject\")."
+          },
+          "depth": {
+            "type": "integer",
+            "default": 2,
+            "description": "How deep to inspect nested objects (default: 2)."
+          },
+          "showMethods": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to show methods (default: true)."
+          },
+          "showPrototype": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to show prototype chain (default: true)."
+          }
+        },
+        "required": [
+          "expression"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Inspect Object",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "list_breakpoints",
+      "description": "Lists all active breakpoints in the current debugging session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List Breakpoints",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "list_console_messages",
+      "description": "List retained console messages for the selected page since the last navigation (up to 5000 per navigation).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Maximum number of messages to return. When omitted, returns all requests."
+          },
+          "pageIdx": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Page number to return (0-based). When omitted, returns the first page."
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "log",
+                "debug",
+                "info",
+                "error",
+                "warn",
+                "dir",
+                "dirxml",
+                "table",
+                "trace",
+                "clear",
+                "startGroup",
+                "startGroupCollapsed",
+                "endGroup",
+                "assert",
+                "profile",
+                "profileEnd",
+                "count",
+                "timeEnd",
+                "verbose",
+                "issue"
+              ]
+            },
+            "description": "Filter messages to only return messages of the specified resource types. When omitted or empty, returns all messages."
+          },
+          "includePreservedMessages": {
+            "type": "boolean",
+            "default": false,
+            "description": "Set to true to return the preserved messages over the last 3 navigations."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "category": "debugging"
+      }
+    },
+    {
+      "name": "list_eventsource_messages",
+      "description": "Lists captured Server-Sent Events, filterable by URL/content.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "urlPattern": {
+            "type": "string",
+            "description": "Filter by source URL (glob/substring/regex)."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false
+          },
+          "contains": {
+            "type": "string",
+            "description": "Only messages whose data contains this text."
+          },
+          "maxDataLength": {
+            "type": "integer",
+            "default": 2000,
+            "description": "Maximum data characters to display (default 2000)."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 100,
+            "description": "Maximum number of messages (default 100)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List EventSource Messages",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "list_globals",
+      "description": "Lists all global variables on the window object, excluding built-in browser APIs. Useful for finding custom variables, configs, tokens, and encryption functions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "string",
+            "description": "Filter variables by name (case-insensitive partial match). E.g., \"token\", \"encrypt\", \"config\"."
+          },
+          "includeBuiltins": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to include built-in browser objects like document, navigator, etc. (default: false)."
+          },
+          "maxDepth": {
+            "type": "integer",
+            "default": 1,
+            "description": "Maximum depth to inspect object values (default: 1)."
+          },
+          "showFunctions": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to show function type variables (default: true)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List Global Variables",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "list_hooks",
+      "description": "Lists all active function hooks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List Hooks",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "list_network_requests",
+      "description": "List retained requests for the selected page since the last navigation (up to 5000 per navigation).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Maximum number of requests to return. When omitted, returns all requests."
+          },
+          "pageIdx": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Page number to return (0-based). When omitted, returns the first page."
+          },
+          "resourceTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document",
+                "stylesheet",
+                "image",
+                "media",
+                "font",
+                "script",
+                "texttrack",
+                "xhr",
+                "fetch",
+                "prefetch",
+                "eventsource",
+                "websocket",
+                "manifest",
+                "signedexchange",
+                "ping",
+                "cspviolationreport",
+                "preflight",
+                "fedcm",
+                "other"
+              ]
+            },
+            "description": "Filter requests to only return requests of the specified resource types. When omitted or empty, returns all requests."
+          },
+          "includePreservedRequests": {
+            "type": "boolean",
+            "default": false,
+            "description": "Set to true to return the preserved requests over the last 3 navigations."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "category": "network"
+      }
+    },
+    {
+      "name": "list_network_rules",
+      "description": "Lists active network interception rules and their hit stats.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List Network Rules",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "list_pages",
+      "description": "Get a list of pages open in the browser.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "category": "navigation"
+      }
+    },
+    {
+      "name": "list_scripts",
+      "description": "Lists all JavaScript scripts loaded in the current page. Returns script ID, URL, and source map information. Use this to find scripts before setting breakpoints or searching.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "string",
+            "description": "Optional filter string to match against script URLs (case-insensitive partial match)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List Scripts",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "list_tokens",
+      "description": "List all saved authentication tokens. Shows name, type, metadata, and which one is active.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List Tokens",
+        "readOnlyHint": true,
+        "category": "network"
+      }
+    },
+    {
+      "name": "list_watchers",
+      "description": "Lists all active global variable watchers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List Watchers",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "list_websocket_connections",
+      "description": "Lists active WebSocket connections and up to 1000 recent closed connections with frame counts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List WebSocket Connections",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "list_websocket_messages",
+      "description": "Lists captured WebSocket frames, filterable by connection, direction, URL pattern and payload content. Binary frames are shown as base64. Retains up to 5000 frames or 32 MiB of payloads. Larger frames are skipped.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "integer",
+            "description": "Filter by connection id (from list_websocket_connections)."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "received"
+            ],
+            "description": "Filter by frame direction."
+          },
+          "urlPattern": {
+            "type": "string",
+            "description": "Filter by connection URL (glob/substring/regex)."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false
+          },
+          "contains": {
+            "type": "string",
+            "description": "Only frames whose payload contains this text."
+          },
+          "maxPayloadLength": {
+            "type": "integer",
+            "default": 2000,
+            "description": "Maximum payload characters to display (default 2000)."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 100,
+            "description": "Maximum number of frames (default 100)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "List WebSocket Messages",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "monitor_events",
+      "description": "Monitors DOM events on a specified element or window. Events will be logged to console.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selector": {
+            "type": "string",
+            "default": "window",
+            "description": "CSS selector for element to monitor, or \"window\"/\"document\" (default: window)."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Specific events to monitor (e.g., [\"click\", \"keydown\"]). If not specified, monitors common events."
+          },
+          "monitorId": {
+            "type": "string",
+            "description": "Custom ID for this monitor. Used to stop monitoring later."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Monitor Events",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "monitor_eventsource",
+      "description": "Starts capturing Server-Sent Events (EventSource) messages via CDP. Useful for streaming APIs (e.g. LLM token streams, live feeds).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clear": {
+            "type": "boolean",
+            "default": false,
+            "description": "Clear previously captured messages first."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Monitor EventSource",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "monitor_form_submit",
+      "description": "Monitors form submissions to capture form data before it is sent. Useful for analyzing login forms and finding encryption of passwords.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selector": {
+            "type": "string",
+            "default": "form",
+            "description": "CSS selector for the form(s) to monitor (default: all forms)."
+          },
+          "preventDefault": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to prevent form submission (for analysis only). Default: false."
+          },
+          "monitorId": {
+            "type": "string",
+            "default": "form_monitor",
+            "description": "Custom ID for this monitor."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Monitor Form Submit",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "monitor_input_changes",
+      "description": "Monitors changes to input fields in real-time. Captures every keystroke and value change. Useful for tracking password field modifications before encryption.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selector": {
+            "type": "string",
+            "default": "input, textarea",
+            "description": "CSS selector for inputs to monitor (default: all inputs and textareas)."
+          },
+          "monitorId": {
+            "type": "string",
+            "default": "input_monitor",
+            "description": "Custom ID for this monitor."
+          },
+          "logKeystrokes": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to log individual keystrokes (verbose). Default: false."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Monitor Input Changes",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "monitor_websocket",
+      "description": "Starts capturing WebSocket frames via the CDP Network domain. Unlike a JS monkey-patch, this captures connections opened before the call and after navigation, records binary frames (as base64), and is not detectable from page scripts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clear": {
+            "type": "boolean",
+            "default": false,
+            "description": "Clear previously captured frames/connections first."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Monitor WebSocket",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "navigate_page",
+      "description": "Navigates the currently selected page to a URL.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "url",
+              "back",
+              "forward",
+              "reload"
+            ],
+            "description": "Navigate the page by URL, back or forward in history, or reload."
+          },
+          "url": {
+            "type": "string",
+            "description": "Target URL (only type=url)"
+          },
+          "ignoreCache": {
+            "type": "boolean",
+            "description": "Whether to ignore cache on reload."
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "Maximum wait time in milliseconds. If set to 0, the default timeout will be used."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "category": "navigation"
+      }
+    },
+    {
+      "name": "new_page",
+      "description": "Creates a new page",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "URL to load in a new page."
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "Maximum wait time in milliseconds. If set to 0, the default timeout will be used."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "category": "navigation"
+      }
+    },
+    {
+      "name": "pause",
+      "description": "Pauses JavaScript execution at the current point. Use this to interrupt running code.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Pause Execution",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "remove_breakpoint",
+      "description": "Removes a breakpoint by its ID. Use list_breakpoints to see active breakpoints.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "breakpointId": {
+            "type": "string",
+            "description": "The breakpoint ID to remove (from list_breakpoints or set_breakpoint)."
+          }
+        },
+        "required": [
+          "breakpointId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Remove Breakpoint",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "remove_dom_breakpoint",
+      "description": "Removes a DOM breakpoint from an element.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selector": {
+            "type": "string",
+            "description": "CSS selector for the element."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "subtree-modified",
+              "attribute-modified",
+              "node-removed"
+            ],
+            "description": "Type of DOM breakpoint to remove."
+          }
+        },
+        "required": [
+          "selector",
+          "type"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Remove DOM Breakpoint",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "remove_network_rule",
+      "description": "Removes a network interception rule by id. Fetch interception is disabled automatically once the last rule is removed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "description": "Rule id to remove. Omit with all=true to remove every rule."
+          },
+          "all": {
+            "type": "boolean",
+            "default": false,
+            "description": "Remove all rules."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Remove Network Rule",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "remove_xhr_breakpoint",
+      "description": "Removes an XHR/Fetch breakpoint.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The URL pattern to remove breakpoint for."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Remove XHR Breakpoint",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "replay_request",
+      "description": "Re-sends a captured request (by numeric id from search_network) from the page context using fetch(), so cookies and auth are included. Supports overriding the URL, method, headers and body — useful for probing how a signed/parameterised API responds to tampered input.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "integer",
+            "description": "Numeric request id from search_network."
+          },
+          "overrideUrl": {
+            "type": "string",
+            "description": "Override the request URL."
+          },
+          "overrideMethod": {
+            "type": "string",
+            "description": "Override the HTTP method."
+          },
+          "setHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers to add/override on the replayed request."
+          },
+          "overrideBody": {
+            "type": "string",
+            "description": "Override the request body."
+          },
+          "maxResponseLength": {
+            "type": "integer",
+            "default": 5000,
+            "description": "Maximum response body characters to return (default 5000)."
+          }
+        },
+        "required": [
+          "requestId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Replay Request",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "resume",
+      "description": "Resumes JavaScript execution after being paused at a breakpoint. Execution continues until the next breakpoint or completion.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Resume Execution",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "save_token",
+      "description": "Save an authentication token with a name for later use. Supports multiple tokens for different accounts/services. Use list_tokens to see saved tokens and set_active_token to switch between them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A short name for this token (e.g. \"free_account\", \"trial_user\", \"pro_user\")."
+          },
+          "token": {
+            "type": "string",
+            "description": "The token value to save."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "firebase",
+              "jwt",
+              "api_key",
+              "bearer",
+              "custom"
+            ],
+            "default": "bearer",
+            "description": "Type of token (default: \"bearer\")."
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Optional metadata to associate with this token (e.g. {\"email\": \"user@example.com\", \"plan\": \"free\"})."
+          },
+          "setActive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to set this token as the active token (default: false)."
+          }
+        },
+        "required": [
+          "name",
+          "token"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Save Token",
+        "readOnlyHint": false,
+        "category": "network"
+      }
+    },
+    {
+      "name": "search_in_sources",
+      "description": "Searches for a string or regex pattern in all loaded JavaScript sources. Returns matching lines with script ID, URL, and line number. Use get_script_source with startLine/endLine to view full context around matches.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "The search query (string or regex pattern)."
+          },
+          "caseSensitive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether the search should be case-sensitive."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to treat the query as a regular expression."
+          },
+          "maxResults": {
+            "type": "integer",
+            "default": 30,
+            "description": "Maximum number of results to return (default: 30)."
+          },
+          "maxLineLength": {
+            "type": "integer",
+            "default": 150,
+            "description": "Maximum characters per line preview (default: 150). Set to 0 for full lines."
+          },
+          "excludeMinified": {
+            "type": "boolean",
+            "default": true,
+            "description": "Skip minified files (files with very long lines). Default: true."
+          },
+          "urlFilter": {
+            "type": "string",
+            "description": "Only search scripts whose URL contains this string (case-insensitive)."
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Search in Sources",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "search_network",
+      "description": "Searches captured network requests (CDP-backed store that survives navigation) by URL pattern, method, status and resource type, with an optional full-text search across request/response bodies. Independent of the DevTools UI selection.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "urlPattern": {
+            "type": "string",
+            "description": "URL matcher: glob with *, substring, or regex (isRegex)."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false
+          },
+          "method": {
+            "type": "string",
+            "description": "HTTP method filter."
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status filter."
+          },
+          "resourceType": {
+            "type": "string",
+            "description": "CDP resource type filter (e.g. XHR, Fetch, Script)."
+          },
+          "bodyContains": {
+            "type": "string",
+            "description": "Only return requests whose request or response body contains this text. Fetches response bodies for candidates."
+          },
+          "includeBodies": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include a truncated response body for each result."
+          },
+          "maxBodyLength": {
+            "type": "integer",
+            "default": 2000,
+            "description": "Maximum body characters to display (default 2000)."
+          },
+          "includeInitiator": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include the JS initiator call stack for each result (main-page requests only). Useful to locate the code that fired a request."
+          },
+          "maxFrames": {
+            "type": "integer",
+            "default": 5,
+            "description": "Maximum initiator call-stack frames to show (default 5)."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum number of results (default 50)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Search Network",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "select_page",
+      "description": "Select a page as a context for future tool calls.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pageIdx": {
+            "type": "number",
+            "description": "The index of the page to select. Call list_pages to list pages."
+          }
+        },
+        "required": [
+          "pageIdx"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "category": "navigation"
+      }
+    },
+    {
+      "name": "set_active_token",
+      "description": "Set a saved token as the active token. The active token is automatically used by api_request when no explicit token is provided.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the saved token to set as active."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Set Active Token",
+        "readOnlyHint": false,
+        "category": "network"
+      }
+    },
+    {
+      "name": "set_breakpoint",
+      "description": "Sets a breakpoint in a JavaScript file at the specified line. The breakpoint will trigger when the code executes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The URL of the JavaScript file (can be a partial match or regex pattern)."
+          },
+          "lineNumber": {
+            "type": "integer",
+            "description": "The line number to set the breakpoint (1-based)."
+          },
+          "columnNumber": {
+            "type": "integer",
+            "default": 0,
+            "description": "Optional column number (0-based)."
+          },
+          "condition": {
+            "type": "string",
+            "description": "Optional condition expression. The breakpoint only triggers when this evaluates to true."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to treat the URL as a regex pattern."
+          }
+        },
+        "required": [
+          "url",
+          "lineNumber"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Set Breakpoint",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "set_breakpoint_on_text",
+      "description": "Sets a breakpoint on specific code (function name, statement, etc.) by searching for it and automatically determining the exact position. Works with both normal and minified files.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The code text to find and set breakpoint on (e.g., \"function myFunc\", \"fetchData(\", \"apiCall\")."
+          },
+          "urlFilter": {
+            "type": "string",
+            "description": "Only search in scripts whose URL contains this string (case-insensitive)."
+          },
+          "occurrence": {
+            "type": "integer",
+            "default": 1,
+            "description": "Which occurrence to break on (1 = first, 2 = second, etc.)."
+          },
+          "condition": {
+            "type": "string",
+            "description": "Optional condition expression. Breakpoint only triggers when this evaluates to true."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Set Breakpoint on Text",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "set_cache_disabled",
+      "description": "Toggles the browser cache for the page via CDP Network.setCacheDisabled. Disable it to force real network responses (no 304 / disk cache) while capturing or replaying traffic.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "disabled": {
+            "type": "boolean",
+            "description": "True to bypass the cache, false to re-enable it."
+          }
+        },
+        "required": [
+          "disabled"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Set Cache Disabled",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "set_cookie",
+      "description": "Sets a cookie via the CDP Network domain. Either `url` or `domain` must be supplied so Chrome can scope the cookie. Useful for replaying with a modified session or forging an authenticated state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Cookie name."
+          },
+          "value": {
+            "type": "string",
+            "description": "Cookie value."
+          },
+          "url": {
+            "type": "string",
+            "description": "Request URL to associate the cookie with (sets domain/path)."
+          },
+          "domain": {
+            "type": "string",
+            "description": "Cookie domain."
+          },
+          "path": {
+            "type": "string",
+            "description": "Cookie path."
+          },
+          "secure": {
+            "type": "boolean",
+            "description": "Mark cookie as Secure."
+          },
+          "httpOnly": {
+            "type": "boolean",
+            "description": "Mark cookie as HttpOnly."
+          },
+          "sameSite": {
+            "type": "string",
+            "enum": [
+              "Strict",
+              "Lax",
+              "None"
+            ],
+            "description": "SameSite policy."
+          },
+          "expires": {
+            "type": "number",
+            "description": "Expiry as a UNIX timestamp in seconds (omit for session)."
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Set Cookie",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "set_extra_headers",
+      "description": "Sets extra HTTP headers sent with every subsequent request (CDP Network.setExtraHTTPHeaders). Pass an empty object to clear.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Header name/value map. Empty object clears all extra headers."
+          }
+        },
+        "required": [
+          "headers"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Set Extra HTTP Headers",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "set_network_conditions",
+      "description": "Emulates network conditions (offline, throttling, latency) and optionally overrides the User-Agent, via the CDP Network domain. Use a preset or specify raw values.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "No throttling",
+              "Offline",
+              "Slow 3G",
+              "Fast 3G",
+              "Slow 4G",
+              "Fast 4G"
+            ],
+            "description": "Named throttling profile."
+          },
+          "offline": {
+            "type": "boolean",
+            "description": "Force the page offline."
+          },
+          "latency": {
+            "type": "number",
+            "description": "Minimum round-trip latency in milliseconds."
+          },
+          "downloadThroughput": {
+            "type": "number",
+            "description": "Max download throughput in bytes/sec (-1 to disable)."
+          },
+          "uploadThroughput": {
+            "type": "number",
+            "description": "Max upload throughput in bytes/sec (-1 to disable)."
+          },
+          "userAgent": {
+            "type": "string",
+            "description": "Override the User-Agent string for subsequent requests."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Set Network Conditions",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "snapshot_globals",
+      "description": "Takes a snapshot of current global variables for later comparison with diff_globals. Useful for finding what changed after an action (e.g., login, button click).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "snapshotId": {
+            "type": "string",
+            "default": "default",
+            "description": "ID for this snapshot (default: \"default\")."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Snapshot Globals",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "start_js_coverage",
+      "description": "Starts collecting JavaScript code coverage data. This tracks which parts of JavaScript code are executed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "resetOnNavigation": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to reset coverage on navigation (default: false). Set to true to track coverage per page."
+          },
+          "reportAnonymousScripts": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to report anonymous scripts (default: true). Set to false to only track named scripts."
+          },
+          "includeRawScriptCoverage": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to include raw V8 coverage data (default: false). Useful for detailed analysis."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Start JS Coverage",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "step_into",
+      "description": "Steps into the next function call. Use this to enter and debug function bodies.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Step Into",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "step_out",
+      "description": "Steps out of the current function, continuing until the function returns. Use this to quickly exit a function.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Step Out",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "step_over",
+      "description": "Steps over to the next statement, treating function calls as a single step. Use this to move through code without entering function bodies.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Step Over",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "stop_eventsource_monitor",
+      "description": "Stops capturing EventSource messages. Captured data is retained.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Stop EventSource Monitor",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "stop_form_monitor",
+      "description": "Stops monitoring form submissions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "monitorId": {
+            "type": "string",
+            "default": "form_monitor",
+            "description": "The monitor ID to stop."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Stop Form Monitor",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "stop_input_monitor",
+      "description": "Stops monitoring input field changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "monitorId": {
+            "type": "string",
+            "default": "input_monitor",
+            "description": "The monitor ID to stop."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Stop Input Monitor",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "stop_js_coverage",
+      "description": "Stops collecting JavaScript code coverage and generates a detailed report showing which code was executed and which was not.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "minCoverage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Only show scripts with coverage below this percentage (0-100). Useful for finding unused code."
+          },
+          "sortBy": {
+            "type": "string",
+            "enum": [
+              "coverage",
+              "size",
+              "url"
+            ],
+            "default": "coverage",
+            "description": "How to sort the results (default: coverage)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Stop JS Coverage",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "stop_monitor",
+      "description": "Stops an event monitor.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "monitorId": {
+            "type": "string",
+            "description": "The monitor ID to stop."
+          }
+        },
+        "required": [
+          "monitorId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Stop Monitor",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "stop_websocket_monitor",
+      "description": "Stops capturing WebSocket frames. Captured frames are retained.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Stop WebSocket Monitor",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "take_screenshot",
+      "description": "Take a screenshot of the page or element.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ],
+            "default": "png",
+            "description": "Type of format to save the screenshot as. Default is \"png\""
+          },
+          "quality": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Compression quality for JPEG and WebP formats (0-100). Higher values mean better quality but larger file sizes. Ignored for PNG format."
+          },
+          "uid": {
+            "type": "string",
+            "description": "The uid of an element on the page from the page content snapshot. If omitted takes a pages screenshot."
+          },
+          "fullPage": {
+            "type": "boolean",
+            "description": "If set to true takes a screenshot of the full page instead of the currently visible viewport. Incompatible with uid."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "The absolute path, or a path relative to the current working directory, to save the screenshot to instead of attaching it to the response."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "category": "debugging"
+      }
+    },
+    {
+      "name": "take_snapshot",
+      "description": "Take a text snapshot of the currently selected page based on the a11y tree. The snapshot lists page elements along with a unique\nidentifier (uid). Always use the latest snapshot. Prefer taking a snapshot over taking a screenshot. The snapshot indicates the element selected\nin the DevTools Elements panel (if any).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "verbose": {
+            "type": "boolean",
+            "description": "Whether to include all possible information available in the full a11y tree. Default is false."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "The absolute path, or a path relative to the current working directory, to save the snapshot to instead of attaching it to the response."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "category": "debugging"
+      }
+    },
+    {
+      "name": "trace_function",
+      "description": "Traces calls to a function by its name in the source code. Works for ANY function including module-internal functions (webpack/rollup bundled). Uses \"logpoints\" (conditional breakpoints) to log arguments without pausing execution.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "functionName": {
+            "type": "string",
+            "description": "The function name to trace. Will search for \"function NAME\" or \"NAME = function\" or \"NAME(\" patterns."
+          },
+          "urlFilter": {
+            "type": "string",
+            "description": "Only search in scripts matching this URL pattern."
+          },
+          "logArgs": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to log function arguments (default: true)."
+          },
+          "logThis": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to log \"this\" context (default: false)."
+          },
+          "pause": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to actually pause execution (default: false, just logs)."
+          },
+          "traceId": {
+            "type": "string",
+            "description": "Custom ID for this trace. Used to identify in logs."
+          }
+        },
+        "required": [
+          "functionName"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Trace Function",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "unhook_function",
+      "description": "Removes a previously installed function hook.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hookId": {
+            "type": "string",
+            "description": "The hook ID to remove (from hook_function)."
+          }
+        },
+        "required": [
+          "hookId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Unhook Function",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "unwatch_global",
+      "description": "Stops watching a global variable and restores original behavior.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "watchId": {
+            "type": "string",
+            "description": "The watcher ID to remove."
+          }
+        },
+        "required": [
+          "watchId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Unwatch Global Variable",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "wait_for_request",
+      "description": "Blocks until a network request matching the filters is observed (across the page and all auto-attached targets), then returns it. Use after triggering an action to grab the request it fires. Resolves as soon as the request is seen, before its response arrives.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "urlPattern": {
+            "type": "string",
+            "description": "URL matcher: glob with *, substring, or regex (isRegex)."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false
+          },
+          "method": {
+            "type": "string",
+            "description": "HTTP method filter."
+          },
+          "resourceType": {
+            "type": "string",
+            "description": "CDP resource type filter (e.g. XHR, Fetch, Script)."
+          },
+          "timeout": {
+            "type": "integer",
+            "default": 30000,
+            "description": "Maximum wait time in milliseconds (default 30000)."
+          },
+          "newOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, ignore already-captured matches and wait for a fresh one. Set this before triggering the action if a stale match could exist."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Wait For Request",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "wait_for_response",
+      "description": "Blocks until a network request matching the filters has received a response (or failed) across the page and all auto-attached targets, then returns it. Use to grab the response of an XHR/fetch fired by an action.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "urlPattern": {
+            "type": "string",
+            "description": "URL matcher: glob with *, substring, or regex (isRegex)."
+          },
+          "isRegex": {
+            "type": "boolean",
+            "default": false
+          },
+          "method": {
+            "type": "string",
+            "description": "HTTP method filter."
+          },
+          "resourceType": {
+            "type": "string",
+            "description": "CDP resource type filter (e.g. XHR, Fetch, Script)."
+          },
+          "timeout": {
+            "type": "integer",
+            "default": 30000,
+            "description": "Maximum wait time in milliseconds (default 30000)."
+          },
+          "newOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, ignore already-captured matches and wait for a fresh one. Set this before triggering the action if a stale match could exist."
+          },
+          "includeBody": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include a truncated response body in the result."
+          },
+          "maxBodyLength": {
+            "type": "integer",
+            "default": 2000,
+            "description": "Maximum body characters to display (default 2000)."
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Wait For Response",
+        "readOnlyHint": true,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "watch_global",
+      "description": "Watches a global variable for changes. When the variable is modified, logs the old and new values to console.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "variableName": {
+            "type": "string",
+            "description": "The name of the global variable to watch (e.g., \"token\", \"appConfig.apiKey\")."
+          },
+          "watchId": {
+            "type": "string",
+            "description": "Custom ID for this watcher. Defaults to variable name."
+          },
+          "logStack": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to log the call stack when variable changes (default: true)."
+          }
+        },
+        "required": [
+          "variableName"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "title": "Watch Global Variable",
+        "readOnlyHint": false,
+        "category": "reverse_engineering"
+      }
+    },
+    {
+      "name": "switch_browser",
+      "description": "Switch the MCP server to a different browser debug endpoint at runtime (no session restart needed). Disconnects from the current browser and connects to the given CDP URL, e.g. \"http://127.0.0.1:9223\".",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "browser_url": {
+            "type": "string",
+            "description": "CDP http endpoint of the target browser, e.g. \"http://127.0.0.1:9223\" or \"http://[::1]:9222\"."
+          }
+        },
+        "required": [
+          "browser_url"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
+      "name": "launch_debug_browser",
+      "description": "Launch a browser executable with a remote debugging port enabled and switch the MCP server to it. Optionally kills a running browser process first (taskkill /T /F on the given PID), which turns that running instance into a debug-enabled one (its profile/cookies are preserved). Use this to make any new browser debuggable without touching session config.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "exe_path": {
+            "type": "string",
+            "description": "Full path to the browser executable, e.g. \"C:\\...\\Tabbit Browser.exe\"."
+          },
+          "port": {
+            "type": "number",
+            "description": "Remote debugging port to open, e.g. 9223. Must not be in use."
+          },
+          "kill_pid": {
+            "type": "number",
+            "description": "PID of a running browser process to kill first (taskkill /PID n /T /F kills the whole tree). Omit if the browser is not running."
+          },
+          "extra_args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Extra command-line arguments to pass to the browser."
+          }
+        },
+        "required": [
+          "exe_path",
+          "port"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    }
+  ],
+  "main": {
+    "omit": [
+      "extract_page_token",
+      "firebase_login"
+    ],
+    "replace": [
+      {
+        "name": "decode_response",
+        "description": "Decodes a captured response body (by numeric id from search_network) as schema-less protobuf or gRPC-web/gRPC-Connect. Reads the already-captured body from the network store (no re-fetch, so one-time/signed responses still decode) and, for gRPC-web, splits the length-prefixed frames and shows the trailer metadata.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "requestId": {
+              "type": "integer",
+              "description": "Numeric request id from search_network."
+            },
+            "as": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "protobuf",
+                "grpc-web"
+              ],
+              "default": "auto",
+              "description": "How to interpret the body. auto detects gRPC-web framing from the content-type/frame header, otherwise decodes as raw protobuf."
+            },
+            "maxDepth": {
+              "type": "integer",
+              "default": 3,
+              "description": "Maximum depth for nested message decoding (default 3)."
+            }
+          },
+          "required": [
+            "requestId"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "Decode Response",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      },
+      {
+        "name": "export_har",
+        "description": "Exports captured network traffic as a HAR 1.2 file (optionally filtered and including response bodies).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "urlPattern": {
+              "type": "string",
+              "description": "Only include requests matching this URL pattern."
+            },
+            "isRegex": {
+              "type": "boolean",
+              "default": false
+            },
+            "includeBodies": {
+              "type": "boolean",
+              "default": true,
+              "description": "Fetch and embed response bodies (default true)."
+            },
+            "filePath": {
+              "type": "string",
+              "description": "Filename to save the HAR as. Defaults to capture.har."
+            },
+            "limit": {
+              "type": "integer",
+              "default": 1000,
+              "description": "Maximum number of requests to export (default 1000)."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "Export HAR",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      },
+      {
+        "name": "get_response_body",
+        "description": "Fetches the full response body of a captured request by its numeric id (from search_network). Binary bodies are returned as base64.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "requestId": {
+              "type": "integer",
+              "description": "Numeric request id from search_network."
+            },
+            "maxLength": {
+              "type": "integer",
+              "default": 20000,
+              "description": "Maximum characters to return (default 20000, 0 = unlimited)."
+            }
+          },
+          "required": [
+            "requestId"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "Get Response Body",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      },
+      {
+        "name": "list_console_messages",
+        "description": "List retained console messages for the selected page since the last navigation (up to 5000 per navigation).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "pageSize": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Maximum number of messages to return. When omitted, returns all requests."
+            },
+            "pageIdx": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Page number to return (0-based). When omitted, returns the first page."
+            },
+            "types": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "log",
+                  "debug",
+                  "info",
+                  "error",
+                  "warn",
+                  "dir",
+                  "dirxml",
+                  "table",
+                  "trace",
+                  "clear",
+                  "startGroup",
+                  "startGroupCollapsed",
+                  "endGroup",
+                  "assert",
+                  "profile",
+                  "profileEnd",
+                  "count",
+                  "timeEnd",
+                  "verbose"
+                ]
+              },
+              "description": "Filter messages to only return messages of the specified resource types. When omitted or empty, returns all messages."
+            },
+            "includePreservedMessages": {
+              "type": "boolean",
+              "default": false,
+              "description": "Set to true to return the preserved messages over the last 3 navigations."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "category": "debugging"
+        }
+      },
+      {
+        "name": "list_eventsource_messages",
+        "description": "Lists captured Server-Sent Events, filterable by URL/content.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "urlPattern": {
+              "type": "string",
+              "description": "Filter by source URL (glob/substring/regex)."
+            },
+            "isRegex": {
+              "type": "boolean",
+              "default": false
+            },
+            "contains": {
+              "type": "string",
+              "description": "Only messages whose data contains this text."
+            },
+            "maxDataLength": {
+              "type": "integer",
+              "default": 2000,
+              "description": "Maximum data characters to display (default 2000)."
+            },
+            "limit": {
+              "type": "integer",
+              "default": 100,
+              "description": "Maximum number of messages (default 100)."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "List EventSource Messages",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      },
+      {
+        "name": "list_network_rules",
+        "description": "Lists active network interception rules and their hit stats.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "List Network Rules",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      },
+      {
+        "name": "list_websocket_connections",
+        "description": "Lists active WebSocket connections and up to 1000 recent closed connections with frame counts.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "List WebSocket Connections",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      },
+      {
+        "name": "list_websocket_messages",
+        "description": "Lists captured WebSocket frames, filterable by connection, direction, URL pattern and payload content. Binary frames are shown as base64. Retains up to 5000 frames or 32 MiB of payloads. Larger frames are skipped.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "connectionId": {
+              "type": "integer",
+              "description": "Filter by connection id (from list_websocket_connections)."
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "sent",
+                "received"
+              ],
+              "description": "Filter by frame direction."
+            },
+            "urlPattern": {
+              "type": "string",
+              "description": "Filter by connection URL (glob/substring/regex)."
+            },
+            "isRegex": {
+              "type": "boolean",
+              "default": false
+            },
+            "contains": {
+              "type": "string",
+              "description": "Only frames whose payload contains this text."
+            },
+            "maxPayloadLength": {
+              "type": "integer",
+              "default": 2000,
+              "description": "Maximum payload characters to display (default 2000)."
+            },
+            "limit": {
+              "type": "integer",
+              "default": 100,
+              "description": "Maximum number of frames (default 100)."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "List WebSocket Messages",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      },
+      {
+        "name": "search_network",
+        "description": "Searches captured network requests (CDP-backed store that survives navigation) by URL pattern, method, status and resource type, with an optional full-text search across request/response bodies. Independent of the DevTools UI selection.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "urlPattern": {
+              "type": "string",
+              "description": "URL matcher: glob with *, substring, or regex (isRegex)."
+            },
+            "isRegex": {
+              "type": "boolean",
+              "default": false
+            },
+            "method": {
+              "type": "string",
+              "description": "HTTP method filter."
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status filter."
+            },
+            "resourceType": {
+              "type": "string",
+              "description": "CDP resource type filter (e.g. XHR, Fetch, Script)."
+            },
+            "bodyContains": {
+              "type": "string",
+              "description": "Only return requests whose request or response body contains this text. Fetches response bodies for candidates."
+            },
+            "includeBodies": {
+              "type": "boolean",
+              "default": false,
+              "description": "Include a truncated response body for each result."
+            },
+            "maxBodyLength": {
+              "type": "integer",
+              "default": 2000,
+              "description": "Maximum body characters to display (default 2000)."
+            },
+            "includeInitiator": {
+              "type": "boolean",
+              "default": false,
+              "description": "Include the JS initiator call stack for each result (main-page requests only). Useful to locate the code that fired a request."
+            },
+            "maxFrames": {
+              "type": "integer",
+              "default": 5,
+              "description": "Maximum initiator call-stack frames to show (default 5)."
+            },
+            "limit": {
+              "type": "integer",
+              "default": 50,
+              "description": "Maximum number of results (default 50)."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "Search Network",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      },
+      {
+        "name": "wait_for_request",
+        "description": "Blocks until a network request matching the filters is observed (across the page and all auto-attached targets), then returns it. Use after triggering an action to grab the request it fires. Resolves as soon as the request is seen, before its response arrives.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "urlPattern": {
+              "type": "string",
+              "description": "URL matcher: glob with *, substring, or regex (isRegex)."
+            },
+            "isRegex": {
+              "type": "boolean",
+              "default": false
+            },
+            "method": {
+              "type": "string",
+              "description": "HTTP method filter."
+            },
+            "resourceType": {
+              "type": "string",
+              "description": "CDP resource type filter (e.g. XHR, Fetch, Script)."
+            },
+            "timeout": {
+              "type": "integer",
+              "default": 30000,
+              "description": "Maximum wait time in milliseconds (default 30000)."
+            },
+            "newOnly": {
+              "type": "boolean",
+              "default": false,
+              "description": "When true, ignore already-captured matches and wait for a fresh one. Set this before triggering the action if a stale match could exist."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "Wait For Request",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      },
+      {
+        "name": "wait_for_response",
+        "description": "Blocks until a network request matching the filters has received a response (or failed) across the page and all auto-attached targets, then returns it. Use to grab the response of an XHR/fetch fired by an action.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "urlPattern": {
+              "type": "string",
+              "description": "URL matcher: glob with *, substring, or regex (isRegex)."
+            },
+            "isRegex": {
+              "type": "boolean",
+              "default": false
+            },
+            "method": {
+              "type": "string",
+              "description": "HTTP method filter."
+            },
+            "resourceType": {
+              "type": "string",
+              "description": "CDP resource type filter (e.g. XHR, Fetch, Script)."
+            },
+            "timeout": {
+              "type": "integer",
+              "default": 30000,
+              "description": "Maximum wait time in milliseconds (default 30000)."
+            },
+            "newOnly": {
+              "type": "boolean",
+              "default": false,
+              "description": "When true, ignore already-captured matches and wait for a fresh one. Set this before triggering the action if a stale match could exist."
+            },
+            "includeBody": {
+              "type": "boolean",
+              "default": false,
+              "description": "Include a truncated response body in the result."
+            },
+            "maxBodyLength": {
+              "type": "integer",
+              "default": 2000,
+              "description": "Maximum body characters to display (default 2000)."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "annotations": {
+          "title": "Wait For Response",
+          "readOnlyHint": true,
+          "category": "reverse_engineering",
+          "skipDevToolsDetection": true
+        }
+      }
+    ]
+  },
+  "noCategoryNetwork": [
+    "add_network_rule",
+    "analyze_encoded_string",
+    "batch_replay",
+    "beautify_script",
+    "break_on_attribute_modified",
+    "break_on_node_removed",
+    "break_on_subtree_modified",
+    "break_on_xhr",
+    "clear_browser_cache",
+    "clear_cookies",
+    "clear_network_conditions",
+    "decode_protobuf",
+    "decode_response",
+    "delete_cookie",
+    "deobfuscate",
+    "detect_encryption",
+    "diff_globals",
+    "encode_protobuf",
+    "evaluate_on_callframe",
+    "evaluate_script",
+    "export_har",
+    "extract",
+    "extract_form_data",
+    "extract_metadata",
+    "find_in_script",
+    "get_console_message",
+    "get_cookies",
+    "get_paused_info",
+    "get_response_body",
+    "get_script_source",
+    "get_storage",
+    "hook_crypto_functions",
+    "hook_function",
+    "inspect_object",
+    "list_breakpoints",
+    "list_console_messages",
+    "list_eventsource_messages",
+    "list_globals",
+    "list_hooks",
+    "list_network_rules",
+    "list_pages",
+    "list_scripts",
+    "list_watchers",
+    "list_websocket_connections",
+    "list_websocket_messages",
+    "monitor_events",
+    "monitor_eventsource",
+    "monitor_form_submit",
+    "monitor_input_changes",
+    "monitor_websocket",
+    "navigate_page",
+    "new_page",
+    "pause",
+    "remove_breakpoint",
+    "remove_dom_breakpoint",
+    "remove_network_rule",
+    "remove_xhr_breakpoint",
+    "replay_request",
+    "resume",
+    "search_in_sources",
+    "search_network",
+    "select_page",
+    "set_breakpoint",
+    "set_breakpoint_on_text",
+    "set_cache_disabled",
+    "set_cookie",
+    "set_extra_headers",
+    "set_network_conditions",
+    "snapshot_globals",
+    "start_js_coverage",
+    "step_into",
+    "step_out",
+    "step_over",
+    "stop_eventsource_monitor",
+    "stop_form_monitor",
+    "stop_input_monitor",
+    "stop_js_coverage",
+    "stop_monitor",
+    "stop_websocket_monitor",
+    "take_screenshot",
+    "take_snapshot",
+    "trace_function",
+    "unhook_function",
+    "unwatch_global",
+    "wait_for_request",
+    "wait_for_response",
+    "watch_global",
+    "switch_browser",
+    "launch_debug_browser"
+  ]
+}
