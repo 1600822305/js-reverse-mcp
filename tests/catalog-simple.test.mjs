@@ -5,15 +5,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {compare, mainBaseline, until, waitForPage} from './catalog-helpers.mjs';
+import {
+  compareDefaults,
+  mainBaseline,
+  until,
+  waitForPage,
+} from './catalog-helpers.mjs';
 
 test(
   'debugger runs each step once, handles paused and running states',
   {timeout: 45000},
   async () => {
-    await compare(async ({call, raw, page, merged}) => {
+    await compareDefaults(async ({call, raw, page}) => {
       for (const name of ['step_into', 'step_over', 'step_out', 'resume']) {
-        assert.match(await call(name), /not paused/);
+        assert.match(await call('debug_control', {action: name}), /not paused/);
       }
       const paused = async pattern => {
         const text = await until(
@@ -23,18 +28,23 @@ test(
           text => pattern.test(text),
         );
         assert.match(text, /Execution Paused[\s\S]*Reason:/);
-        assert.ok(
-          text.includes(
-            merged ? 'debug_control(action="resume")' : 'Use resume, step_over',
-          ),
-        );
+        assert.ok(text.includes('debug_control(action="resume")'));
       };
-      assert.match(await call('pause'), /Pause requested/);
+      assert.match(
+        await call('debug_control', {action: 'pause'}),
+        /Pause requested/,
+      );
       // An idle renderer may only pause at its next JavaScript statement.
       const tick = page.evaluate(() => 1);
       await paused(/Execution Paused/);
-      assert.match(await call('pause'), /already paused/);
-      assert.match(await call('resume'), /Execution resumed/);
+      assert.match(
+        await call('debug_control', {action: 'pause'}),
+        /already paused/,
+      );
+      assert.match(
+        await call('debug_control', {action: 'resume'}),
+        /Execution resumed/,
+      );
       assert.equal(await tick, 1);
 
       const pending = page.evaluate(`(function outer() {
@@ -50,28 +60,36 @@ test(
     })()
     //# sourceURL=steps.js`);
       await paused(/0\. outer @ .*steps.js:7:/);
-      assert.match(await call('step_over'), /Stepped over/);
+      assert.match(
+        await call('debug_control', {action: 'step_over'}),
+        /Stepped over/,
+      );
       await paused(/0\. outer @ .*steps.js:8:/);
-      assert.match(await call('step_into'), /Stepped into/);
+      assert.match(
+        await call('debug_control', {action: 'step_into'}),
+        /Stepped into/,
+      );
       await paused(/0\. inner @ .*steps.js:3:/);
-      assert.match(await call('step_out'), /Stepped out/);
+      assert.match(
+        await call('debug_control', {action: 'step_out'}),
+        /Stepped out/,
+      );
       await paused(/0\. outer @ .*steps.js:9:/);
-      assert.match(await call('resume'), /Execution resumed/);
+      assert.match(
+        await call('debug_control', {action: 'resume'}),
+        /Execution resumed/,
+      );
       assert.equal(await pending, 4);
       assert.match(await call('get_paused_info'), /not paused/);
-      if (!merged) {
-        // Extra arguments to a legacy name cannot redirect its operation.
-        assert.match(
-          (await raw('resume', {action: 'pause'})).content[0].text,
-          /not paused/,
-        );
-      }
+      const stale = await raw('resume', {action: 'pause'});
+      assert.equal(stale.isError, true);
+      assert.match(stale.content[0].text, /not found/);
     });
   },
 );
 
 test('console pagination, preserved history, stable IDs and detail errors', async () => {
-  await compare(async ({call, probe, raw, page, url}) => {
+  await compareDefaults(async ({call, probe, raw, page, url}) => {
     await page.evaluate(() => {
       for (let i = 0; i < 1000; i++) console.log('row' + i, {i});
       console.warn('list_console_messages', {kept: true});
@@ -80,24 +98,30 @@ test('console pagination, preserved history, stable IDs and detail errors', asyn
     // warning before checking the exact number and order of preceding logs.
     await until(
       async () =>
-        (await probe('list_console_messages', {types: ['warn']})).content[0]
-          .text,
+        (await probe('console_messages', {action: 'list', types: ['warn']}))
+          .content[0].text,
       text => /\[warn\] list_console_messages/.test(text),
     );
     const params = {pageIdx: 1, pageSize: 20, types: ['log']};
-    const rows = await call('list_console_messages', params);
+    const rows = await call('console_messages', {action: 'list', ...params});
     assert.match(rows, /Showing 21-40 of 1000/);
     assert.equal(rows.match(/msgid=/g).length, 20);
     const msgid = Number(rows.match(/msgid=(\d+) \[log\] row20 /)[1]);
-    assert.equal(await call('list_console_messages', params), rows);
+    assert.equal(
+      await call('console_messages', {action: 'list', ...params}),
+      rows,
+    );
     assert.match(
-      await call('list_console_messages', {...params, pageIdx: 500}),
+      await call('console_messages', {action: 'list', ...params, pageIdx: 500}),
       /Invalid page number provided/,
     );
-    const detail = await call('get_console_message', {msgid});
+    const detail = await call('console_messages', {action: 'get', msgid});
     assert.ok(detail.includes('ID: ' + msgid));
     assert.match(detail, /Arg #1: {"i":20}/);
-    const warnings = await call('list_console_messages', {types: ['warn']});
+    const warnings = await call('console_messages', {
+      action: 'list',
+      types: ['warn'],
+    });
     assert.match(warnings, /\[warn\] list_console_messages/);
     const navigate = async path => {
       await page.goto(url + path);
@@ -105,23 +129,27 @@ test('console pagination, preserved history, stable IDs and detail errors', asyn
     };
     await navigate('/next');
     assert.doesNotMatch(
-      await call('list_console_messages', {types: ['warn']}),
+      await call('console_messages', {action: 'list', types: ['warn']}),
       /msgid=/,
     );
     assert.equal(
-      await call('list_console_messages', {
+      await call('console_messages', {
+        action: 'list',
         types: ['warn'],
         includePreservedMessages: true,
       }),
       warnings,
     );
     for (const i of [2, 3]) await navigate('/' + i);
-    assert.match(await call('get_console_message', {msgid}, true), /not found/);
+    assert.match(
+      await call('console_messages', {action: 'get', msgid}, true),
+      /not found/,
+    );
   });
 });
 
 test('all network profiles, explicit false and zero, reset headers and User-Agent', async () => {
-  await compare(
+  await compareDefaults(
     async ({call, page}) => {
       const read = () =>
         page.evaluate(async () => (await fetch('/echo')).json());
@@ -135,13 +163,14 @@ test('all network profiles, explicit false and zero, reset headers and User-Agen
         'Offline',
       ]) {
         assert.match(
-          await call('set_network_conditions', {preset}),
+          await call('network_conditions', {action: 'set', preset}),
           /Network conditions set/,
         );
       }
       assert.equal(await page.evaluate(() => navigator.onLine), false);
       await call('set_extra_headers', {headers: {'X-Local': 'present'}});
-      const set = await call('set_network_conditions', {
+      const set = await call('network_conditions', {
+        action: 'set',
         preset: 'Offline',
         offline: false,
         latency: 0,
@@ -151,7 +180,7 @@ test('all network profiles, explicit false and zero, reset headers and User-Agen
       });
       assert.match(set, /offline=false, latency=0ms, down=-1B\/s, up=-1B\/s/);
       assert.deepEqual(await read(), {ua: 'fixture', extra: 'present'});
-      const cleared = await call('clear_network_conditions');
+      const cleared = await call('network_conditions', {action: 'clear'});
       assert.match(cleared, /reset to defaults/);
       if (mainBaseline) {
         assert.match(
@@ -186,14 +215,17 @@ function timestamp(value) {
 }
 
 test('global snapshots retain names, compare without overwriting and expire with the document', async () => {
-  await compare(async ({call, page, url}) => {
+  await compareDefaults(async ({call, page, url}) => {
     await page.evaluate(() => {
       window.sample = 1;
       window.gone = true;
     });
     const snapshotId = 'snapshot_globals';
     for (const args of [{}, {snapshotId}]) {
-      assert.match(await call('snapshot_globals', args), /created!/);
+      assert.match(
+        await call('global_snapshot', {action: 'create', ...args}),
+        /created!/,
+      );
     }
     const state = () =>
       page.evaluate(() => window.__mcp_snapshots__.snapshot_globals);
@@ -204,8 +236,8 @@ test('global snapshots retain names, compare without overwriting and expire with
       window.added = 'test';
     });
     const diff = await call(
-      'diff_globals',
-      {snapshotId, showUnchanged: true},
+      'global_snapshot',
+      {action: 'diff', snapshotId, showUnchanged: true},
       false,
       timestamp(before.timestamp),
     );
@@ -213,26 +245,29 @@ test('global snapshots retain names, compare without overwriting and expire with
     assert.match(diff, /- gone/);
     assert.match(diff, /sample:\s+Before: 1\s+After: {2}2/);
     assert.deepEqual(await state(), before);
-    await call('snapshot_globals', {snapshotId});
+    await call('global_snapshot', {action: 'create', snapshotId});
     assert.equal((await state()).data.sample, 2);
-    // The legacy handler reports unserializable Window aliases as changes.
+    // The snapshot handler reports unserializable Window aliases as changes.
     // Compare those lines verbatim and check that our stored value is unchanged.
     const current = await call(
-      'diff_globals',
-      {snapshotId},
+      'global_snapshot',
+      {action: 'diff', snapshotId},
       false,
       timestamp((await state()).timestamp),
     );
     assert.match(current, /Summary: \+0 added, -0 removed/);
     assert.doesNotMatch(current, /- sample:/);
     await page.goto(url + '/other');
-    assert.match(await call('diff_globals'), /Snapshot not found: default/);
+    assert.match(
+      await call('global_snapshot', {action: 'diff'}),
+      /Snapshot not found: default/,
+    );
   });
 });
 
 test('coverage restart, anonymous scripts, report, thresholds, sorting and navigation', async () => {
-  await compare(async ({call, page, url}) => {
-    await call('start_js_coverage');
+  await compareDefaults(async ({call, page, url}) => {
+    await call('js_coverage', {action: 'start'});
     const first = await page.evaluate(() => window.__mcp_coverage__.js);
     assert.deepEqual(
       [
@@ -243,18 +278,23 @@ test('coverage restart, anonymous scripts, report, thresholds, sorting and navig
       [false, true, false],
     );
     const started = await call(
-      'start_js_coverage',
-      {reportAnonymousScripts: false, includeRawScriptCoverage: true},
+      'js_coverage',
+      {
+        action: 'start',
+        reportAnonymousScripts: false,
+        includeRawScriptCoverage: true,
+      },
       false,
       timestamp(first.startTime),
     );
     assert.match(started, /already active/);
     for (const sortBy of ['url', 'size', 'coverage']) {
-      if (sortBy !== 'url') await call('start_js_coverage');
+      if (sortBy !== 'url') await call('js_coverage', {action: 'start'});
       await page.evaluate(
         'function unused(){return 42;} window.sample = 42;\n//# sourceURL=fixture.js',
       );
-      const report = await call('stop_js_coverage', {
+      const report = await call('js_coverage', {
+        action: 'stop',
         sortBy,
         minCoverage: sortBy === 'size' ? 0 : 100,
       });
@@ -266,8 +306,11 @@ test('coverage restart, anonymous scripts, report, thresholds, sorting and navig
         undefined,
       );
     }
-    await call('start_js_coverage', {resetOnNavigation: true});
+    await call('js_coverage', {action: 'start', resetOnNavigation: true});
     await page.goto(url + '/next');
-    assert.match(await call('stop_js_coverage'), /Coverage was not started/);
+    assert.match(
+      await call('js_coverage', {action: 'stop'}),
+      /Coverage was not started/,
+    );
   });
 });

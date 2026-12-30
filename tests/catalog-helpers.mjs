@@ -34,12 +34,12 @@ export const baseline = {
 };
 
 export function validators(tools, useDefaults) {
-  const legacy = new Ajv6({useDefaults});
+  const ajv6 = new Ajv6({useDefaults});
   const strict = new Ajv8({useDefaults, strict: true});
   const checks = new Map();
   for (const {name, inputSchema} of tools) {
     if (!groups.some(group => group.name === name)) continue;
-    const validate6 = legacy.compile(inputSchema);
+    const validate6 = ajv6.compile(inputSchema);
     const validate8 = strict.compile(inputSchema);
     checks.set(name, input => {
       // Both versions mutate their input when applying defaults. Start each
@@ -56,7 +56,9 @@ export function validators(tools, useDefaults) {
 
 export async function catalogFixture() {
   await import('../build/src/polyfill.js');
-  const {createCatalog} = await import('../build/src/tools/catalog.js');
+  const {createCatalog, toolReference} = await import(
+    '../build/src/tools/catalog.js'
+  );
   const modules = [
     'console',
     'coverage',
@@ -73,7 +75,7 @@ export async function catalogFixture() {
       modules.map(m => import('../build/src/tools/' + m + '.js')),
     )
   ).flatMap(m => Object.values(m));
-  return {tools, ...createCatalog(tools, true)};
+  return {tools, toolReference, ...createCatalog(tools)};
 }
 export const groups = mapping.groups;
 export const routes = new Map(
@@ -161,40 +163,35 @@ export async function localSite(handler) {
   return {server, url};
 }
 
-// Compare full results from independent sessions. Normalize only the known
-// references in server-authored text, never the browser data in production.
-export async function compare(run, handler, configure) {
+// Run the same published operations with omitted defaults and with a client
+// that fills them in. Only fixture timestamps may differ across sessions.
+export async function compareDefaults(run, handler, configure) {
   const {server, url} = await localSite(handler);
   const results = [];
   try {
     configure?.(server);
-    for (const merged of [false, true]) {
+    for (const fillDefaults of [false, true]) {
       const browser = await launch();
       let client;
       try {
         const [page] = await browser.pages();
         await page.goto(url);
-        client = await connect([
-          '--ws-endpoint=' + browser.wsEndpoint(),
-          '--tool-catalog=' + (merged ? 'merged' : 'legacy'),
-        ]);
+        client = await connect(['--ws-endpoint=' + browser.wsEndpoint()]);
         const raw = (name, args = {}) =>
           client.callTool({name, arguments: args});
         assert.ok(!(await raw('list_pages')).isError);
-        const auto =
-          merged && process.env.TEST_CATALOG_DEFAULTS === '1'
-            ? validators((await client.listTools()).tools, true)
-            : undefined;
-        const probe = (original, args = {}) => {
-          const route = merged && routes.get(original);
-          if (!route) return raw(original, args);
-          const input = {[route.field]: route.action, ...args};
-          if (auto) assert.ok(auto.get(route.name)(input), original);
-          return raw(route.name, input);
+        const checks = fillDefaults
+          ? validators((await client.listTools()).tools, true)
+          : new Map();
+        const probe = (name, args = {}) => {
+          const input = structuredClone(args);
+          const validate = checks.get(name);
+          if (validate) assert.ok(validate(input), name);
+          return raw(name, input);
         };
         const transcript = [];
         const call = async (
-          original,
+          name,
           args = {},
           error = false,
           normalize = text => text,
@@ -202,49 +199,29 @@ export async function compare(run, handler, configure) {
           // Compare in request order even if concurrent responses arrive out of order.
           const index = transcript.length;
           transcript.push(undefined);
-          const result = await probe(original, args);
+          const result = await probe(name, args);
           assert.equal(Boolean(result.isError), error, JSON.stringify(result));
           assert.equal(result.content.length, 1);
           assert.equal(result.content[0].type, 'text');
-          let text = result.content[0].text;
-          if (merged) {
-            if (!error && routes.has(original)) {
-              const {name, field, action} = routes.get(original);
-              assert.ok(
-                text.startsWith(
-                  '# ' + name + '(' + field + '="' + action + '") response',
-                ),
-                text,
-              );
-            }
-            assert.doesNotMatch(
-              text,
-              /(?:Use |Call |then use | or )(?:list_console_messages|(?:start|stop)_js_coverage|snapshot_globals|diff_globals|remove_dom_breakpoint|list_websocket_connections|monitor_websocket|list_eventsource_messages|wait_for_response)\b/,
-            );
-            text = text.replaceAll(
-              'dom_breakpoint(action="remove", selector:',
-              'remove_dom_breakpoint(selector:',
-            );
-            for (const [old, {name, field, action}] of routes) {
-              text = text.replaceAll(
-                name + '(' + field + '="' + action + '")',
-                old,
-              );
-            }
+          const text = result.content[0].text;
+          if (!error) {
+            const group = groups.find(g => g.name === name);
+            const label = group
+              ? `${name}(${group.field}="${args[group.field]}")`
+              : name;
+            assert.equal(text.split('\n', 1)[0], '# ' + label + ' response');
           }
-          if (!error)
-            assert.ok(
-              text.startsWith('# ' + original + ' response\n') ||
-                text === '# ' + original + ' response',
-              text,
-            );
+          assert.doesNotMatch(
+            text,
+            /(?:Use |Call |then use | or )(?:list_console_messages|(?:start|stop)_js_coverage|snapshot_globals|diff_globals|remove_dom_breakpoint|list_websocket_connections|monitor_websocket|list_eventsource_messages|wait_for_response)\b/,
+          );
           transcript[index] = {
             ...result,
             content: [{...result.content[0], text: normalize(text)}],
           };
           return text;
         };
-        await run({browser, page, client, merged, call, raw, probe, url});
+        await run({browser, page, client, call, raw, probe, url});
         results.push(transcript);
       } finally {
         await client?.close();

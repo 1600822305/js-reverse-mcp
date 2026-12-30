@@ -8,13 +8,6 @@ import type {YargsOptions} from './third_party/index.js';
 import {yargs, hideBin} from './third_party/index.js';
 
 export const cliOptions = {
-  toolCatalog: {
-    type: 'string',
-    choices: ['legacy', 'merged'] as const,
-    default: 'legacy',
-    description:
-      'Tool names to expose. Keep legacy for per-name approvals. Use merged for action-based groups.',
-  },
   browserUrl: {
     type: 'string',
     description:

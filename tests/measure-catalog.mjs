@@ -20,11 +20,7 @@ if (process.send) {
 } else {
   const {launch, localSite} = await import('./catalog-helpers.mjs');
   const {server, url} = await localSite();
-  const configs = [
-    ...process.argv.slice(2).map(entry => ({entry, mode: undefined})),
-    {entry: 'build/src/index.js', mode: 'legacy'},
-    {entry: 'build/src/index.js', mode: 'merged'},
-  ];
+  const configs = [...process.argv.slice(2), 'build/src/index.js'];
   const results = new Map(configs.map(c => [c, []]));
   try {
     for (let round = 0; round < 9; round++) {
@@ -84,9 +80,8 @@ function countDefaults(branch) {
   );
 }
 
-async function measure({entry, mode}, browser, page) {
+async function measure(entry, browser, page) {
   const args = [entry, '--ws-endpoint=' + browser.wsEndpoint()];
-  if (mode) args.push('--tool-catalog=' + mode);
   const start = performance.now();
   const child = fork(new URL(import.meta.url), args, {
     silent: true,
@@ -120,16 +115,15 @@ async function measure({entry, mode}, browser, page) {
     const startup = performance.now() - start;
     const json = JSON.stringify(tools);
     const fields = tools.flatMap(t => Object.values(t.inputSchema.properties));
-    const merged = tools.some(t => t.name === 'console_messages');
-    assert.equal(merged, mode === 'merged');
+    assert.ok(tools.some(t => t.name === 'console_messages'));
     await request('tools/call', {name: 'list_pages', arguments: {}});
     await page.evaluate(() => {
       for (let i = 0; i < 1000; i++) console.log('item' + i, {i});
     });
     const params = {
-      name: merged ? 'console_messages' : 'list_console_messages',
+      name: 'console_messages',
       arguments: {
-        ...(merged ? {action: 'list'} : {}),
+        action: 'list',
         pageIdx: 1,
         pageSize: 20,
         types: ['log'],

@@ -191,20 +191,29 @@ export interface CatalogEntry
   };
 }
 
-export function createCatalog(tools: ToolDefinition[], merged: boolean) {
+// Resolve authored references from the same routes used for dispatch.
+// Build the full map before processing descriptions that refer to other groups.
+const references = new Map<string, {name: string; selector: string}>();
+for (const {name, field, routes} of groups) {
+  for (const [action, original] of Object.entries(routes)) {
+    references.set(original, {name, selector: `${field}="${action}"`});
+  }
+}
+
+export function toolReference(name: string, args?: string): string {
+  const route = references.get(name);
+  if (!route) return args ? `${name}(${args})` : name;
+  return `${route.name}(${route.selector}${args ? ', ' + args : ''})`;
+}
+
+export function createCatalog(tools: ToolDefinition[]) {
   const remaining = new Map(tools.map(tool => [tool.name, tool]));
   if (remaining.size !== tools.length) {
     throw new Error('Duplicate tool name in catalog');
   }
-  const references = new Map<string, {name: string; selector: string}>();
-  const reference = (name: string, args?: string) => {
-    const route = references.get(name);
-    if (!route) return args ? `${name}(${args})` : name;
-    return `${route.name}(${route.selector}${args ? ', ' + args : ''})`;
-  };
   const entries: CatalogEntry[] = [];
 
-  for (const group of merged ? groups : []) {
+  for (const group of groups) {
     const {name, field, routes, description} = group;
     const actions = Object.keys(routes) as [string, ...string[]];
     const schema: zod.ZodRawShape = {[field]: zod.enum(actions)};
@@ -216,7 +225,6 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
         throw new Error(`Invalid or duplicate route ${name} -> ${original}`);
       }
       remaining.delete(original);
-      references.set(original, {name, selector: `${field}="${action}"`});
       hints[action] = tool.annotations.readOnlyHint;
       branches.set(action, {tool, input: zod.object(tool.schema).strict()});
     }
@@ -237,7 +245,7 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
         const input = required ? validator : validator.optional();
         // Rewrite tool references in authored help only, never in captured data.
         const help = validator.description?.replace(/\b\w+_\w+\b/g, old =>
-          reference(old),
+          toolReference(old),
         );
         schema[key] =
           help && help !== validator.description ? input.describe(help) : input;
@@ -260,7 +268,7 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
         const result = branch.input.safeParse(args);
         if (!result.success) {
           throw new Error(
-            `Invalid arguments for ${reference(branch.tool.name)}: ${result.error.message}`,
+            `Invalid arguments for ${toolReference(branch.tool.name)}: ${result.error.message}`,
           );
         }
         return {tool: branch.tool, params: result.data};
@@ -279,5 +287,5 @@ export function createCatalog(tools: ToolDefinition[], merged: boolean) {
       ? {...tool, inputSchema: describeInput(tool.inputSchema)}
       : tool;
   };
-  return {entries, reference, describe};
+  return {entries, describe};
 }

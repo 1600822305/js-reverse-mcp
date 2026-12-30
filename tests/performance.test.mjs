@@ -254,8 +254,8 @@ test(
       for (let i = 0; i < 5; i++) {
         const options = {urlPattern: '/trigger', timeout: 2000, newOnly: true};
         const [req, res, action] = await Promise.all([
-          call('wait_for_request', options),
-          call('wait_for_response', options),
+          call('wait_for_network', {phase: 'request', ...options}),
+          call('wait_for_network', {phase: 'response', ...options}),
           call('evaluate_script', {
             function: "async()=> (await fetch('/trigger')).status",
           }),

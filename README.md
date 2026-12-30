@@ -109,17 +109,9 @@ claude mcp add js-reverse node /你的路径/js-reverse-mcp/build/src/index.js
 
 ---
 
-## 工具目录切换
+## 工具列表
 
-默认 `--tool-catalog=legacy` 保留 97 个原入口。将 `--tool-catalog=merged` 加到 MCP 客户端的 `args`，重启服务并重新发现工具，可使用 [80 项合并目录](docs/tool-consolidation/phase3.md)。例如 `console_messages` 传 `{"action":"list","pageSize":20}` 获取列表，再传 `{"action":"get","msgid":1}` 读取对应详情，实际 ID 取自列表。
-
-同一进程只接受当前目录公开的名称。按旧名或工具级只读标记审批的客户端请保留旧目录，避免改变审批粒度。合并入口中只要有写操作，整组按可写标记。切换目录前请核对客户端审批策略。网络等待使用 `wait_for_network` 的 `phase` 区分 `request` 和 `response`，其余八组使用 `action`。
-
-[第四阶段兼容性报告](docs/tool-consolidation/phase4.md)记录了客户端实测和回退步骤。合并目录按动作声明默认值与必填项。升级后请刷新工具清单，尤其是会自动补全参数的客户端。要恢复旧目录，移除 `--tool-catalog=merged` 并重新加载 MCP 服务。
-
-## 旧目录工具列表
-
-下文示例使用旧名称。[完整清单](docs/tool-consolidation/inventory.md) 覆盖直接注册入口。
+服务启动后直接提供 [80 个工具](docs/tool-reference.md)，无需目录参数。原来的 26 个入口归入 9 个工具，其余 71 个名称不变。升级后请刷新客户端清单并核对授权。`global_snapshot`、`websocket` 和 `eventsource` 同时包含读写动作，按名称批准会覆盖整组。
 
 ### 脚本分析
 
@@ -144,11 +136,7 @@ claude mcp add js-reverse node /你的路径/js-reverse-mcp/build/src/index.js
 | 工具                    | 描述                             |
 | ----------------------- | -------------------------------- |
 | `get_paused_info`       | 获取暂停状态、调用栈和作用域变量 |
-| `resume`                | 恢复执行                         |
-| `pause`                 | 暂停执行                         |
-| `step_over`             | 单步跳过（不进入函数体）         |
-| `step_into`             | 单步进入函数                     |
-| `step_out`              | 单步跳出当前函数                 |
+| `debug_control` | `action` 可选 `pause`、`resume`、`step_over`、`step_into`、`step_out` |
 | `evaluate_on_callframe` | 在暂停的调用帧上下文中求值表达式 |
 
 ### 函数 Hook 与追踪
@@ -174,16 +162,11 @@ claude mcp add js-reverse node /你的路径/js-reverse-mcp/build/src/index.js
 | `add_network_rule`           | 新增拦截规则（替代旧 `intercept_requests`）：单一 Fetch 派发器，多规则共存，支持 Request/Response 两个阶段，可改写真实响应体 |
 | `list_network_rules`         | 列出活动拦截规则及命中统计                                                                                                   |
 | `remove_network_rule`        | 按 id 移除拦截规则（移除最后一条后自动关闭 Fetch 拦截）                                                                      |
-| `monitor_websocket`          | 通过 CDP 原生事件捕获 WebSocket 帧（含导航前/二进制帧，不可被页面探测）                                                      |
-| `stop_websocket_monitor`     | 停止 WebSocket 捕获（已抓数据保留）                                                                                          |
-| `list_websocket_connections` | 列出追踪的 WebSocket 连接及收发计数                                                                                          |
-| `list_websocket_messages`    | 列出抓到的 WebSocket 帧，可按连接/方向/URL/内容过滤（二进制显示为 base64）                                                   |
-| `monitor_eventsource`        | 通过 CDP 捕获 Server-Sent Events (EventSource) 消息                                                                          |
-| `stop_eventsource_monitor`   | 停止 SSE 捕获                                                                                                                |
-| `list_eventsource_messages`  | 列出抓到的 SSE 消息，可按 URL/内容过滤                                                                                       |
-| `set_network_conditions`     | 模拟网络条件（离线/限速/延迟）并可覆盖 User-Agent（CDP Network 域）                                                          |
+| `websocket` | `action` 可选 `start`、`stop`、`connections`、`messages` |
+| `eventsource` | `action` 可选 `start`、`stop`、`messages` |
+| `wait_for_network` | `phase` 选择 `request` 或 `response` |
+| `network_conditions` | `action=set` 设置网络模拟，`action=clear` 重置网络模拟、UA 和额外请求头 |
 | `set_extra_headers`          | 为后续所有请求设置额外 HTTP 头（传空对象清除）                                                                               |
-| `clear_network_conditions`   | 重置网络模拟、UA 覆盖与额外头                                                                                                |
 
 ### API 调试与 Token 管理
 
@@ -231,8 +214,7 @@ claude mcp add js-reverse node /你的路径/js-reverse-mcp/build/src/index.js
 
 | 工具                | 描述                                               |
 | ------------------- | -------------------------------------------------- |
-| `start_js_coverage` | 开始收集 JavaScript 代码覆盖率（若已在收集会提示） |
-| `stop_js_coverage`  | 停止收集并生成报告，可按覆盖率阈值过滤             |
+| `js_coverage` | `action=start` 开始采集，`action=stop` 生成覆盖率报告 |
 
 ### 全局变量监控
 
@@ -242,17 +224,13 @@ claude mcp add js-reverse node /你的路径/js-reverse-mcp/build/src/index.js
 | `watch_global`     | 监控全局变量变化，记录修改时的调用栈           |
 | `unwatch_global`   | 停止监控全局变量                               |
 | `list_watchers`    | 列出所有活动的变量监控器                       |
-| `snapshot_globals` | 创建全局变量快照                               |
-| `diff_globals`     | 对比快照找出新增/修改的全局变量                |
+| `global_snapshot` | `action=create` 创建快照，`action=diff` 查看差异 |
 
 ### DOM 断点与表单
 
 | 工具                          | 描述                             |
 | ----------------------------- | -------------------------------- |
-| `break_on_subtree_modified`   | DOM 子树修改时触发断点           |
-| `break_on_attribute_modified` | 元素属性修改时触发断点           |
-| `break_on_node_removed`       | 元素被删除时触发断点             |
-| `remove_dom_breakpoint`       | 移除 DOM 断点                    |
+| `dom_breakpoint` | `action` 可选 `subtree-modified`、`attribute-modified`、`node-removed`，移除时指定 `action=remove` 和对应 `type` |
 | `monitor_form_submit`         | 监控表单提交，捕获所有字段值     |
 | `stop_form_monitor`           | 停止表单监控                     |
 | `monitor_input_changes`       | 实时监控输入框变化（包括密码框） |
@@ -283,7 +261,7 @@ claude mcp add js-reverse node /你的路径/js-reverse-mcp/build/src/index.js
 | `take_screenshot`       | 截取页面截图（支持全页面/元素） |
 | `take_snapshot`         | 获取页面无障碍树快照            |
 | `evaluate_script`       | 在页面中执行 JavaScript         |
-| `list_console_messages` | 获取控制台消息                  |
+| `console_messages` | `action=list` 获取列表，`action=get` 按 `msgid` 查看详情 |
 
 ---
 
@@ -324,9 +302,9 @@ hook_function "XMLHttpRequest.prototype.open" → 同时监控 XHR
 ### 代码覆盖率分析
 
 ```
-1. start_js_coverage
+1. js_coverage action="start"
 2. 与页面交互，触发业务流程
-3. stop_js_coverage minCoverage=30 → 只显示覆盖率低于30%的脚本（找死代码）
+3. js_coverage action="stop" minCoverage=30 → 只显示覆盖率低于30%的脚本（找死代码）
 ```
 
 ### 反混淆流程
@@ -344,7 +322,6 @@ hook_function "XMLHttpRequest.prototype.open" → 同时监控 XHR
 
 | 选项                      | 描述                                              | 默认值   |
 | ------------------------- | ------------------------------------------------- | -------- |
-| `--tool-catalog`          | 目录模式 `legacy` 或 `merged`                      | `legacy` |
 | `--browser-url, -u`       | 连接到已运行的 Chrome（HTTP URL）                 | —        |
 | `--ws-endpoint, -w`       | 连接到已运行的 Chrome（WebSocket URL）            | —        |
 | `--ws-headers`            | WebSocket 连接的自定义 Header（JSON 格式）        | —        |

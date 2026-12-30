@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import type {Tool} from '@modelcontextprotocol/sdk/types.js';
+import {z} from 'zod';
 
 import {cliOptions} from '../build/src/cli.js';
 import {ToolCategory, labels} from '../build/src/tools/categories.js';
@@ -67,7 +68,7 @@ function generateToolsTOC(
 
   for (const category of sortedCategories) {
     const categoryTools = categories[category];
-    const categoryName = labels[category];
+    const categoryName = labels[category] ?? category;
     toc += `- **${categoryName}** (${categoryTools.length} tools)\n`;
 
     // Sort tools within category for TOC
@@ -186,8 +187,11 @@ async function generateToolDocumentation(): Promise<void> {
     await client.connect(transport);
     console.log('Connected to MCP server');
 
-    // List all available tools
-    const {tools} = await client.listTools();
+    // Keep the server's category annotation, which listTools() strips.
+    const {tools} = await client.request(
+      {method: 'tools/list'},
+      z.object({tools: z.array(z.unknown())}),
+    );
     const toolsWithAnnotations = tools as ToolWithAnnotations[];
     console.log(`Found ${tools.length} tools`);
 
@@ -201,7 +205,7 @@ async function generateToolDocumentation(): Promise<void> {
     // Group tools by category (based on annotations)
     const categories: Record<string, ToolWithAnnotations[]> = {};
     toolsWithAnnotations.forEach((tool: ToolWithAnnotations) => {
-      const category = tool.annotations?.category || 'Uncategorized';
+      const category = tool.annotations?.category || 'Browser management';
       if (!categories[category]) {
         categories[category] = [];
       }
@@ -223,7 +227,7 @@ async function generateToolDocumentation(): Promise<void> {
     // Generate table of contents
     for (const category of sortedCategories) {
       const categoryTools = categories[category];
-      const categoryName = labels[category];
+      const categoryName = labels[category] ?? category;
       const anchorName = categoryName.toLowerCase().replace(/\s+/g, '-');
       markdown += `- **[${categoryName}](#${anchorName})** (${categoryTools.length} tools)\n`;
 
@@ -239,7 +243,7 @@ async function generateToolDocumentation(): Promise<void> {
 
     for (const category of sortedCategories) {
       const categoryTools = categories[category];
-      const categoryName = labels[category];
+      const categoryName = labels[category] ?? category;
 
       markdown += `## ${categoryName}\n\n`;
 

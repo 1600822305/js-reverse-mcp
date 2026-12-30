@@ -21,6 +21,7 @@ import type {
   ResourceType,
   TextContent,
 } from './third_party/index.js';
+import {toolReference} from './tools/catalog.js';
 import type {
   DevToolsData,
   ImageContentData,
@@ -31,12 +32,7 @@ import {paginate} from './utils/pagination.js';
 import type {PaginationOptions} from './utils/types.js';
 
 export class McpResponse implements Response {
-  constructor(
-    readonly toolReference: (name: string, args?: string) => string = (
-      name,
-      args,
-    ) => args ? `${name}(${args})` : name,
-  ) {}
+  readonly toolReference = toolReference;
   #includePages = false;
   #snapshotParams?: SnapshotParams;
   #attachedConsoleMessageId?: number;

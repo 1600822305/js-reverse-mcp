@@ -153,40 +153,31 @@ function checkMerged(tools, originals) {
 }
 
 for (const filtered of [false, true]) {
-  for (const mode of ['legacy', 'merged']) {
-    test(
-      'stdio tools/list ' + mode + (filtered ? ' --no-category-network' : ''),
-      async t => {
-        const args = filtered ? ['--no-category-network'] : [];
-        if (mode === 'merged' || filtered) args.push('--tool-catalog=' + mode);
-        args.push('--browser-url=http://127.0.0.1:1');
-        const client = await connect(args);
-        t.after(() => client.close());
-        const tools = await list(client);
-        const originals = filtered
-          ? baseline.noCategoryNetwork.map(n => byName.get(n))
-          : baseline.tools;
-        if (mode === 'legacy') assert.deepEqual(tools, originals);
-        else checkMerged(tools, originals);
-        const hidden =
-          mode === 'legacy' ? groups.map(g => g.name) : [...routes.keys()];
-        if (filtered) hidden.push('list_network_requests');
-        if (mainBaseline) hidden.push(...mapping.missingOnMain);
-        for (const name of hidden) {
-          const result = await client.callTool({name, arguments: {}});
-          assert.equal(result.isError, true);
-          assert.match(result.content[0].text, /not found/);
-        }
-      },
-    );
-  }
+  test(
+    'stdio tools/list' +
+      (filtered ? ' --no-category-network' : ' with no arguments'),
+    async t => {
+      const client = await connect(filtered ? ['--no-category-network'] : []);
+      t.after(() => client.close());
+      const tools = await list(client);
+      const originals = filtered
+        ? baseline.noCategoryNetwork.map(n => byName.get(n))
+        : baseline.tools;
+      checkMerged(tools, originals);
+      const hidden = [...routes.keys()];
+      if (filtered) hidden.push('list_network_requests');
+      if (mainBaseline) hidden.push(...mapping.missingOnMain);
+      for (const name of hidden) {
+        const result = await client.callTool({name, arguments: {}});
+        assert.equal(result.isError, true);
+        assert.match(result.content[0].text, /not found/);
+      }
+    },
+  );
 }
 
 test('stdio rejects unknown, illegal, missing and cross-action inputs before browser access', async t => {
-  const client = await connect([
-    '--tool-catalog=merged',
-    '--browser-url=http://127.0.0.1:1',
-  ]);
+  const client = await connect(['--browser-url=http://127.0.0.1:1']);
   t.after(() => client.close());
   const schemas = validators((await client.listTools()).tools, false);
   async function invalid(name, args) {

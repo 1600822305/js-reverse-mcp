@@ -17,7 +17,7 @@ import {
 } from './catalog-helpers.mjs';
 
 test(
-  'restart, rediscover and roll back without stale aliases or accidental writes',
+  'restart and rediscover the same tools without stale aliases or accidental writes',
   {timeout: 45000},
   async () => {
     const browser = await launch();
@@ -29,42 +29,30 @@ test(
         window.phase4 = 1;
       });
       let first;
-      for (const mode of ['legacy', 'merged', 'legacy']) {
-        const merged = mode === 'merged';
-        const client = await connect([
-          '--ws-endpoint=' + browser.wsEndpoint(),
-          '--tool-catalog=' + mode,
-        ]);
+      for (let pass = 0; pass < 2; pass++) {
+        const client = await connect(['--ws-endpoint=' + browser.wsEndpoint()]);
         try {
           const tools = await list(client);
           // Discovery must be repeatable, including conditional schemas.
           assert.deepEqual(await list(client), tools);
           assert.equal(
             tools.length,
-            baseline.tools.length - (merged ? routes.size - groups.length : 0),
+            baseline.tools.length - routes.size + groups.length,
           );
-          if (!merged) assert.deepEqual(tools, baseline.tools);
           const sdk = (await client.listTools()).tools;
           assert.deepEqual(
             sdk.map(t => t.name),
             tools.map(t => t.name),
           );
-          if (merged) {
-            for (const {name} of groups) {
-              assert.deepEqual(
-                sdk.find(t => t.name === name).inputSchema,
-                tools.find(t => t.name === name).inputSchema,
-                name,
-              );
-            }
+          for (const {name} of groups) {
+            assert.deepEqual(
+              sdk.find(t => t.name === name).inputSchema,
+              tools.find(t => t.name === name).inputSchema,
+              name,
+            );
           }
           const call = (name, args) => client.callTool({name, arguments: args});
-          const stale = merged
-            ? await call('snapshot_globals', {snapshotId: 'stale'})
-            : await call('global_snapshot', {
-                action: 'create',
-                snapshotId: 'stale',
-              });
+          const stale = await call('snapshot_globals', {snapshotId: 'stale'});
           assert.equal(stale.isError, true);
           assert.match(stale.content[0].text, /not found/);
           assert.equal(
@@ -72,7 +60,8 @@ test(
             undefined,
           );
           if (!first) {
-            const saved = await call('snapshot_globals', {
+            const saved = await call('global_snapshot', {
+              action: 'create',
               snapshotId: 'release',
             });
             assert.match(saved.content[0].text, /created!/);
@@ -84,17 +73,11 @@ test(
               window.phase4 = 2;
             });
           } else {
-            const args = {snapshotId: 'release'};
-            if (merged) {
-              args.action = 'diff';
-              const validate = validators(sdk, true).get('global_snapshot');
-              assert.ok(validate(args));
-              assert.equal(args.showUnchanged, false);
-            }
-            const result = await call(
-              merged ? 'global_snapshot' : 'diff_globals',
-              args,
-            );
+            const args = {action: 'diff', snapshotId: 'release'};
+            const validate = validators(sdk, true).get('global_snapshot');
+            assert.ok(validate(args));
+            assert.equal(args.showUnchanged, false);
+            const result = await call('global_snapshot', args);
             assert.ok(!result.isError);
             assert.ok(result.content[0].text.includes(first));
             assert.match(

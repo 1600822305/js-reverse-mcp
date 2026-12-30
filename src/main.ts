@@ -194,7 +194,7 @@ function registerTool(entry: CatalogEntry): void {
         const context = await getContext();
         logger(`${tool.name} context: resolved`);
         await context.detectOpenDevToolsWindows();
-        const response = new McpResponse(catalog.reference);
+        const response = new McpResponse();
         const pending = tool.handler(
           {
             params,
@@ -214,7 +214,7 @@ function registerTool(entry: CatalogEntry): void {
         await pending;
         try {
           const content = await response.handle(
-            catalog.reference(tool.name),
+            response.toolReference(tool.name),
             context,
           );
           return {
@@ -292,7 +292,7 @@ const tools = [
   ...Object.values(protobufTools),
 ] as ToolDefinition[];
 
-const catalog = createCatalog(tools, args.toolCatalog === 'merged');
+const catalog = createCatalog(tools);
 for (const tool of catalog.entries) {
   registerTool(tool);
 }
@@ -459,11 +459,7 @@ class OrderedStdioTransport extends StdioServerTransport {
   override send(message: JSONRPCMessage): Promise<void> {
     // Only tools/list has a top-level tools array. Keep the SDK's registry,
     // category filtering, call validation and response payloads untouched.
-    if (
-      args.toolCatalog === 'merged' &&
-      'result' in message &&
-      Array.isArray(message.result.tools)
-    ) {
+    if ('result' in message && Array.isArray(message.result.tools)) {
       const tools = message.result.tools.map(catalog.describe);
       return super.send({...message, result: {...message.result, tools}});
     }

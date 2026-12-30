@@ -16,32 +16,29 @@
   - [`list_tokens`](#list_tokens)
   - [`save_token`](#save_token)
   - [`set_active_token`](#set_active_token)
-- **[Debugging](#debugging)** (5 tools)
+- **[Debugging](#debugging)** (4 tools)
+  - [`console_messages`](#console_messages)
   - [`evaluate_script`](#evaluate_script)
-  - [`get_console_message`](#get_console_message)
-  - [`list_console_messages`](#list_console_messages)
   - [`take_screenshot`](#take_screenshot)
   - [`take_snapshot`](#take_snapshot)
-- **[JS Reverse Engineering](#js-reverse-engineering)** (74 tools)
+- **[JS Reverse Engineering](#js-reverse-engineering)** (59 tools)
   - [`add_network_rule`](#add_network_rule)
   - [`analyze_encoded_string`](#analyze_encoded_string)
   - [`batch_replay`](#batch_replay)
   - [`beautify_script`](#beautify_script)
-  - [`break_on_attribute_modified`](#break_on_attribute_modified)
-  - [`break_on_node_removed`](#break_on_node_removed)
-  - [`break_on_subtree_modified`](#break_on_subtree_modified)
   - [`break_on_xhr`](#break_on_xhr)
   - [`clear_browser_cache`](#clear_browser_cache)
   - [`clear_cookies`](#clear_cookies)
-  - [`clear_network_conditions`](#clear_network_conditions)
+  - [`debug_control`](#debug_control)
   - [`decode_protobuf`](#decode_protobuf)
   - [`decode_response`](#decode_response)
   - [`delete_cookie`](#delete_cookie)
   - [`deobfuscate`](#deobfuscate)
   - [`detect_encryption`](#detect_encryption)
-  - [`diff_globals`](#diff_globals)
+  - [`dom_breakpoint`](#dom_breakpoint)
   - [`encode_protobuf`](#encode_protobuf)
   - [`evaluate_on_callframe`](#evaluate_on_callframe)
+  - [`eventsource`](#eventsource)
   - [`export_har`](#export_har)
   - [`find_in_script`](#find_in_script)
   - [`get_cookies`](#get_cookies)
@@ -49,30 +46,25 @@
   - [`get_response_body`](#get_response_body)
   - [`get_script_source`](#get_script_source)
   - [`get_storage`](#get_storage)
+  - [`global_snapshot`](#global_snapshot)
   - [`hook_crypto_functions`](#hook_crypto_functions)
   - [`hook_function`](#hook_function)
   - [`inspect_object`](#inspect_object)
+  - [`js_coverage`](#js_coverage)
   - [`list_breakpoints`](#list_breakpoints)
-  - [`list_eventsource_messages`](#list_eventsource_messages)
   - [`list_globals`](#list_globals)
   - [`list_hooks`](#list_hooks)
   - [`list_network_rules`](#list_network_rules)
   - [`list_scripts`](#list_scripts)
   - [`list_watchers`](#list_watchers)
-  - [`list_websocket_connections`](#list_websocket_connections)
-  - [`list_websocket_messages`](#list_websocket_messages)
   - [`monitor_events`](#monitor_events)
-  - [`monitor_eventsource`](#monitor_eventsource)
   - [`monitor_form_submit`](#monitor_form_submit)
   - [`monitor_input_changes`](#monitor_input_changes)
-  - [`monitor_websocket`](#monitor_websocket)
-  - [`pause`](#pause)
+  - [`network_conditions`](#network_conditions)
   - [`remove_breakpoint`](#remove_breakpoint)
-  - [`remove_dom_breakpoint`](#remove_dom_breakpoint)
   - [`remove_network_rule`](#remove_network_rule)
   - [`remove_xhr_breakpoint`](#remove_xhr_breakpoint)
   - [`replay_request`](#replay_request)
-  - [`resume`](#resume)
   - [`search_in_sources`](#search_in_sources)
   - [`search_network`](#search_network)
   - [`set_breakpoint`](#set_breakpoint)
@@ -80,28 +72,22 @@
   - [`set_cache_disabled`](#set_cache_disabled)
   - [`set_cookie`](#set_cookie)
   - [`set_extra_headers`](#set_extra_headers)
-  - [`set_network_conditions`](#set_network_conditions)
-  - [`snapshot_globals`](#snapshot_globals)
-  - [`start_js_coverage`](#start_js_coverage)
-  - [`step_into`](#step_into)
-  - [`step_out`](#step_out)
-  - [`step_over`](#step_over)
-  - [`stop_eventsource_monitor`](#stop_eventsource_monitor)
   - [`stop_form_monitor`](#stop_form_monitor)
   - [`stop_input_monitor`](#stop_input_monitor)
-  - [`stop_js_coverage`](#stop_js_coverage)
   - [`stop_monitor`](#stop_monitor)
-  - [`stop_websocket_monitor`](#stop_websocket_monitor)
   - [`trace_function`](#trace_function)
   - [`unhook_function`](#unhook_function)
   - [`unwatch_global`](#unwatch_global)
-  - [`wait_for_request`](#wait_for_request)
-  - [`wait_for_response`](#wait_for_response)
+  - [`wait_for_network`](#wait_for_network)
   - [`watch_global`](#watch_global)
+  - [`websocket`](#websocket)
 - **[Web Scraping](#web-scraping)** (3 tools)
   - [`extract`](#extract)
   - [`extract_form_data`](#extract_form_data)
   - [`extract_metadata`](#extract_metadata)
+- **[Browser management](#browser-management)** (2 tools)
+  - [`launch_debug_browser`](#launch_debug_browser)
+  - [`switch_browser`](#switch_browser)
 
 ## Navigation automation
 
@@ -164,7 +150,7 @@
 - **method** (enum: "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS") _(optional)_: HTTP method (default: POST).
 - **tokenHeader** (string) _(optional)_: Header name for the auth token (default: "x-auth-token"). Use "Authorization" for Bearer tokens.
 - **tokenName** (string) _(optional)_: Name of a saved token to use. If omitted, uses the active token.
-- **url** (string) **(required)**: The URL to request. Can be relative (e.g. "/\_backend/...") or absolute.
+- **url** (string) **(required)**: The URL to request. Can be relative (e.g. "/_backend/...") or absolute.
 
 ---
 
@@ -205,7 +191,7 @@
 
 ### `list_network_requests`
 
-**Description:** List all requests for the currently selected page since the last navigation.
+**Description:** List retained requests for the selected page since the last navigation (up to 5000 per navigation).
 
 **Parameters:**
 
@@ -234,7 +220,7 @@
 - **name** (string) **(required)**: A short name for this token (e.g. "free_account", "trial_user", "pro_user").
 - **setActive** (boolean) _(optional)_: Whether to set this token as the active token (default: false).
 - **token** (string) **(required)**: The token value to save.
-- **type** (enum: "firebase", "jwt", "api*key", "bearer", "custom") *(optional)\_: Type of token (default: "bearer").
+- **type** (enum: "firebase", "jwt", "api_key", "bearer", "custom") _(optional)_: Type of token (default: "bearer").
 
 ---
 
@@ -250,6 +236,21 @@
 
 ## Debugging
 
+### `console_messages`
+
+**Description:** list retained page logs (up to 5000 per navigation) with filters and pagination, or get details by msgid. Only get accepts and requires msgid.
+
+**Parameters:**
+
+- **action** (enum: "list", "get") **(required)**
+- **includePreservedMessages** (boolean) _(optional)_: Set to true to return the preserved messages over the last 3 navigations.
+- **msgid** (number) _(optional)_: The msgid of a console message on the page from the listed console messages
+- **pageIdx** (integer) _(optional)_: Page number to return (0-based). When omitted, returns the first page.
+- **pageSize** (integer) _(optional)_: Maximum number of messages to return. When omitted, returns all requests.
+- **types** (array) _(optional)_: Filter messages to only return messages of the specified resource types. When omitted or empty, returns all messages.
+
+---
+
 ### `evaluate_script`
 
 **Description:** Evaluate a JavaScript function inside the currently selected page. Returns the response as JSON
@@ -259,37 +260,15 @@ so returned values have to JSON-serializable.
 
 - **args** (array) _(optional)_: An optional list of arguments to pass to the function.
 - **function** (string) **(required)**: A JavaScript function declaration to be executed by the tool in the currently selected page.
-  Example without arguments: `() => {
+Example without arguments: `() => {
   return document.title
 }` or `async () => {
   return await fetch("example.com")
 }`.
-  Example with arguments: `(el) => {
+Example with arguments: `(el) => {
   return el.innerText;
 }`
 
----
-
-### `get_console_message`
-
-**Description:** Gets a console message by its ID. You can get all messages by calling [`list_console_messages`](#list_console_messages).
-
-**Parameters:**
-
-- **msgid** (number) **(required)**: The msgid of a console message on the page from the listed console messages
-
----
-
-### `list_console_messages`
-
-**Description:** List all console messages for the currently selected page since the last navigation.
-
-**Parameters:**
-
-- **includePreservedMessages** (boolean) _(optional)_: Set to true to return the preserved messages over the last 3 navigations.
-- **pageIdx** (integer) _(optional)_: Page number to return (0-based). When omitted, returns the first page.
-- **pageSize** (integer) _(optional)_: Maximum number of messages to return. When omitted, returns all requests.
-- **types** (array) _(optional)_: Filter messages to only return messages of the specified resource types. When omitted or empty, returns all messages.
 
 ---
 
@@ -349,7 +328,7 @@ in the DevTools Elements panel (if any).
 - **setRequestBody** (string) _(optional)_: Replacement request body (modifyRequest).
 - **setUrl** (string) _(optional)_: Redirect the request to this URL (modifyRequest).
 - **stage** (enum: "Request", "Response") _(optional)_: Interception stage. Defaults to Response for modifyResponse, otherwise Request.
-- **urlPattern** (string) **(required)**: URL matcher. Glob with _ by default; substring match when no _ is present; JS regex when isRegex=true.
+- **urlPattern** (string) **(required)**: URL matcher. Glob with * by default; substring match when no * is present; JS regex when isRegex=true.
 
 ---
 
@@ -395,36 +374,6 @@ in the DevTools Elements panel (if any).
 
 ---
 
-### `break_on_attribute_modified`
-
-**Description:** Sets a breakpoint that triggers when any attribute of an element is modified. Useful for tracking hidden field changes, class modifications, etc.
-
-**Parameters:**
-
-- **selector** (string) **(required)**: CSS selector for the element to monitor (e.g., "input[name=token]", "#hidden-field").
-
----
-
-### `break_on_node_removed`
-
-**Description:** Sets a breakpoint that triggers when an element is about to be removed from the DOM.
-
-**Parameters:**
-
-- **selector** (string) **(required)**: CSS selector for the element to monitor.
-
----
-
-### `break_on_subtree_modified`
-
-**Description:** Sets a breakpoint that triggers when the DOM subtree of an element is modified (child added/removed). Useful for tracking dynamic content changes.
-
-**Parameters:**
-
-- **selector** (string) **(required)**: CSS selector for the element to monitor (e.g., "#container", ".form-wrapper", "body").
-
----
-
 ### `break_on_xhr`
 
 **Description:** Sets a breakpoint that triggers when an XHR/Fetch request URL contains the specified string.
@@ -451,11 +400,13 @@ in the DevTools Elements panel (if any).
 
 ---
 
-### `clear_network_conditions`
+### `debug_control`
 
-**Description:** Resets network emulation (back online, no throttling) and clears any User-Agent override and extra headers.
+**Description:** Pause JavaScript, resume or single-step while paused. Inspect the result with [`get_paused_info`](#get_paused_info).
 
-**Parameters:** None
+**Parameters:**
+
+- **action** (enum: "pause", "resume", "step_over", "step_into", "step_out") **(required)**
 
 ---
 
@@ -508,13 +459,13 @@ in the DevTools Elements panel (if any).
 
 **Parameters:**
 
-- **aggressive** (boolean) _(optional)_: Also rename \_0x-prefixed non-hex names and short 1-2 char identifiers. May reduce readability of intentional short names (default: false).
+- **aggressive** (boolean) _(optional)_: Also rename _0x-prefixed non-hex names and short 1-2 char identifiers. May reduce readability of intentional short names (default: false).
 - **code** (string) _(optional)_: JavaScript code to [`deobfuscate`](#deobfuscate). Use this for a snippet instead of a full script.
 - **foldConstants** (boolean) _(optional)_: Evaluate constant expressions like 2*60*60 or "a"+"b" to their literal value (default: true).
 - **maxOutputLength** (number) _(optional)_: Maximum number of characters of deobfuscated code to return. Set to 0 for unlimited (default: 20000).
 - **preserveShortNames** (boolean) _(optional)_: When aggressive renaming is on, keep common loop counters i/j/k unchanged (default: true).
 - **removeDeadCode** (boolean) _(optional)_: Remove dead branches (if(false){}) and unreachable code after return/throw/break/continue (default: true).
-- **renameVariables** (boolean) _(optional)_: Rename obfuscated identifiers (e.g. \_0x3f2a) to readable names using scope-safe renaming (default: true).
+- **renameVariables** (boolean) _(optional)_: Rename obfuscated identifiers (e.g. _0x3f2a) to readable names using scope-safe renaming (default: true).
 - **scriptId** (string) _(optional)_: The script ID to [`deobfuscate`](#deobfuscate) (from [`list_scripts`](#list_scripts)).
 - **simplifyStrings** (boolean) _(optional)_: Normalize literals: decode \xNN/\uNNNN escapes, convert hex/octal/binary numbers to decimal, and rewrite obj["prop"] to obj.prop (default: true).
 
@@ -533,14 +484,15 @@ in the DevTools Elements panel (if any).
 
 ---
 
-### `diff_globals`
+### `dom_breakpoint`
 
-**Description:** Compares current global variables with a previous snapshot. Shows added, removed, and changed variables. Use after [`snapshot_globals`](#snapshot_globals) to find what changed.
+**Description:** Set a DOM breakpoint on a CSS selector. To remove one, pass action=remove and type equal to the original breakpoint action. Omit type when setting.
 
 **Parameters:**
 
-- **showUnchanged** (boolean) _(optional)_: Whether to show unchanged variables (default: false).
-- **snapshotId** (string) _(optional)_: ID of the snapshot to compare with (default: "default").
+- **action** (enum: "subtree-modified", "attribute-modified", "node-removed", "remove") **(required)**
+- **selector** (string) **(required)**: CSS selector for the element to monitor (e.g., "#container", ".form-wrapper", "body").
+- **type** (enum: "subtree-modified", "attribute-modified", "node-removed") _(optional)_: Type of DOM breakpoint to remove.
 
 ---
 
@@ -562,6 +514,22 @@ in the DevTools Elements panel (if any).
 
 - **expression** (string) **(required)**: The JavaScript expression to evaluate.
 - **frameIndex** (integer) _(optional)_: The call frame index to evaluate in (0 = top frame, default: 0).
+
+---
+
+### `eventsource`
+
+**Description:** Start or stop Server-Sent Events capture. Only start accepts clear. Stop keeps history. Use messages to read and filter events.
+
+**Parameters:**
+
+- **action** (enum: "start", "stop", "messages") **(required)**
+- **clear** (boolean) _(optional)_: Clear previously captured messages first.
+- **contains** (string) _(optional)_: Only messages whose data contains this text.
+- **isRegex** (boolean) _(optional)_
+- **limit** (integer) _(optional)_: Maximum number of messages (default 100).
+- **maxDataLength** (integer) _(optional)_: Maximum data characters to display (default 2000).
+- **urlPattern** (string) _(optional)_: Filter by source URL (glob/substring/regex).
 
 ---
 
@@ -651,6 +619,18 @@ in the DevTools Elements panel (if any).
 
 ---
 
+### `global_snapshot`
+
+**Description:** create saves or replaces a page globals snapshot. diff reads changes since that snapshot and accepts showUnchanged.
+
+**Parameters:**
+
+- **action** (enum: "create", "diff") **(required)**
+- **showUnchanged** (boolean) _(optional)_: Whether to show unchanged variables (default: false).
+- **snapshotId** (string) _(optional)_: ID for this snapshot (default: "default").
+
+---
+
 ### `hook_crypto_functions`
 
 **Description:** Automatically hooks common crypto library functions to log encryption/decryption calls. Supports CryptoJS, JSEncrypt, Web Crypto API, and more.
@@ -688,25 +668,26 @@ in the DevTools Elements panel (if any).
 
 ---
 
+### `js_coverage`
+
+**Description:** start JavaScript coverage with collection options. stop returns a report and accepts only minCoverage and sortBy.
+
+**Parameters:**
+
+- **action** (enum: "start", "stop") **(required)**
+- **includeRawScriptCoverage** (boolean) _(optional)_: Whether to include raw V8 coverage data (default: false). Useful for detailed analysis.
+- **minCoverage** (number) _(optional)_: Only show scripts with coverage below this percentage (0-100). Useful for finding unused code.
+- **reportAnonymousScripts** (boolean) _(optional)_: Whether to report anonymous scripts (default: true). Set to false to only track named scripts.
+- **resetOnNavigation** (boolean) _(optional)_: Whether to reset coverage on navigation (default: false). Set to true to track coverage per page.
+- **sortBy** (enum: "coverage", "size", "url") _(optional)_: How to sort the results (default: coverage).
+
+---
+
 ### `list_breakpoints`
 
 **Description:** Lists all active breakpoints in the current debugging session.
 
 **Parameters:** None
-
----
-
-### `list_eventsource_messages`
-
-**Description:** Lists captured Server-Sent Events, filterable by URL/content.
-
-**Parameters:**
-
-- **contains** (string) _(optional)_: Only messages whose data contains this text.
-- **isRegex** (boolean) _(optional)_
-- **limit** (integer) _(optional)_: Maximum number of messages (default 100).
-- **maxDataLength** (integer) _(optional)_: Maximum data characters to display (default 2000).
-- **urlPattern** (string) _(optional)_: Filter by source URL (glob/substring/regex).
 
 ---
 
@@ -757,30 +738,6 @@ in the DevTools Elements panel (if any).
 
 ---
 
-### `list_websocket_connections`
-
-**Description:** Lists tracked WebSocket connections and their frame counts.
-
-**Parameters:** None
-
----
-
-### `list_websocket_messages`
-
-**Description:** Lists captured WebSocket frames, filterable by connection, direction, URL pattern and payload content. Binary frames are shown as base64.
-
-**Parameters:**
-
-- **connectionId** (integer) _(optional)_: Filter by connection id (from [`list_websocket_connections`](#list_websocket_connections)).
-- **contains** (string) _(optional)_: Only frames whose payload contains this text.
-- **direction** (enum: "sent", "received") _(optional)_: Filter by frame direction.
-- **isRegex** (boolean) _(optional)_
-- **limit** (integer) _(optional)_: Maximum number of frames (default 100).
-- **maxPayloadLength** (integer) _(optional)_: Maximum payload characters to display (default 2000).
-- **urlPattern** (string) _(optional)_: Filter by connection URL (glob/substring/regex).
-
----
-
 ### `monitor_events`
 
 **Description:** Monitors DOM events on a specified element or window. Events will be logged to console.
@@ -790,16 +747,6 @@ in the DevTools Elements panel (if any).
 - **events** (array) _(optional)_: Specific events to monitor (e.g., ["click", "keydown"]). If not specified, monitors common events.
 - **monitorId** (string) _(optional)_: Custom ID for this monitor. Used to stop monitoring later.
 - **selector** (string) _(optional)_: CSS selector for element to monitor, or "window"/"document" (default: window).
-
----
-
-### `monitor_eventsource`
-
-**Description:** Starts capturing Server-Sent Events (EventSource) messages via CDP. Useful for streaming APIs (e.g. LLM token streams, live feeds).
-
-**Parameters:**
-
-- **clear** (boolean) _(optional)_: Clear previously captured messages first.
 
 ---
 
@@ -827,21 +774,19 @@ in the DevTools Elements panel (if any).
 
 ---
 
-### `monitor_websocket`
+### `network_conditions`
 
-**Description:** Starts capturing WebSocket frames via the CDP Network domain. Unlike a JS monkey-patch, this captures connections opened before the call and after navigation, records binary frames (as base64), and is not detectable from page scripts.
+**Description:** set network emulation with a preset or overrides. clear takes no options and resets throttling, offline mode, User-Agent and extra headers.
 
 **Parameters:**
 
-- **clear** (boolean) _(optional)_: Clear previously captured frames/connections first.
-
----
-
-### `pause`
-
-**Description:** Pauses JavaScript execution at the current point. Use this to interrupt running code.
-
-**Parameters:** None
+- **action** (enum: "set", "clear") **(required)**
+- **downloadThroughput** (number) _(optional)_: Max download throughput in bytes/sec (-1 to disable).
+- **latency** (number) _(optional)_: Minimum round-trip latency in milliseconds.
+- **offline** (boolean) _(optional)_: Force the page offline.
+- **preset** (enum: "No throttling", "Offline", "Slow 3G", "Fast 3G", "Slow 4G", "Fast 4G") _(optional)_: Named throttling profile.
+- **uploadThroughput** (number) _(optional)_: Max upload throughput in bytes/sec (-1 to disable).
+- **userAgent** (string) _(optional)_: Override the User-Agent string for subsequent requests.
 
 ---
 
@@ -852,17 +797,6 @@ in the DevTools Elements panel (if any).
 **Parameters:**
 
 - **breakpointId** (string) **(required)**: The breakpoint ID to remove (from [`list_breakpoints`](#list_breakpoints) or [`set_breakpoint`](#set_breakpoint)).
-
----
-
-### `remove_dom_breakpoint`
-
-**Description:** Removes a DOM breakpoint from an element.
-
-**Parameters:**
-
-- **selector** (string) **(required)**: CSS selector for the element.
-- **type** (enum: "subtree-modified", "attribute-modified", "node-removed") **(required)**: Type of DOM breakpoint to remove.
 
 ---
 
@@ -902,14 +836,6 @@ in the DevTools Elements panel (if any).
 
 ---
 
-### `resume`
-
-**Description:** Resumes JavaScript execution after being paused at a breakpoint. Execution continues until the next breakpoint or completion.
-
-**Parameters:** None
-
----
-
 ### `search_in_sources`
 
 **Description:** Searches for a string or regex pattern in all loaded JavaScript sources. Returns matching lines with script ID, URL, and line number. Use [`get_script_source`](#get_script_source) with startLine/endLine to view full context around matches.
@@ -942,7 +868,7 @@ in the DevTools Elements panel (if any).
 - **method** (string) _(optional)_: HTTP method filter.
 - **resourceType** (string) _(optional)_: CDP resource type filter (e.g. XHR, Fetch, Script).
 - **status** (integer) _(optional)_: HTTP status filter.
-- **urlPattern** (string) _(optional)_: URL matcher: glob with \*, substring, or regex (isRegex).
+- **urlPattern** (string) _(optional)_: URL matcher: glob with *, substring, or regex (isRegex).
 
 ---
 
@@ -1011,75 +937,6 @@ in the DevTools Elements panel (if any).
 
 ---
 
-### `set_network_conditions`
-
-**Description:** Emulates network conditions (offline, throttling, latency) and optionally overrides the User-Agent, via the CDP Network domain. Use a preset or specify raw values.
-
-**Parameters:**
-
-- **downloadThroughput** (number) _(optional)_: Max download throughput in bytes/sec (-1 to disable).
-- **latency** (number) _(optional)_: Minimum round-trip latency in milliseconds.
-- **offline** (boolean) _(optional)_: Force the page offline.
-- **preset** (enum: "No throttling", "Offline", "Slow 3G", "Fast 3G", "Slow 4G", "Fast 4G") _(optional)_: Named throttling profile.
-- **uploadThroughput** (number) _(optional)_: Max upload throughput in bytes/sec (-1 to disable).
-- **userAgent** (string) _(optional)_: Override the User-Agent string for subsequent requests.
-
----
-
-### `snapshot_globals`
-
-**Description:** Takes a snapshot of current global variables for later comparison with [`diff_globals`](#diff_globals). Useful for finding what changed after an action (e.g., login, button click).
-
-**Parameters:**
-
-- **snapshotId** (string) _(optional)_: ID for this snapshot (default: "default").
-
----
-
-### `start_js_coverage`
-
-**Description:** Starts collecting JavaScript code coverage data. This tracks which parts of JavaScript code are executed.
-
-**Parameters:**
-
-- **includeRawScriptCoverage** (boolean) _(optional)_: Whether to include raw V8 coverage data (default: false). Useful for detailed analysis.
-- **reportAnonymousScripts** (boolean) _(optional)_: Whether to report anonymous scripts (default: true). Set to false to only track named scripts.
-- **resetOnNavigation** (boolean) _(optional)_: Whether to reset coverage on navigation (default: false). Set to true to track coverage per page.
-
----
-
-### `step_into`
-
-**Description:** Steps into the next function call. Use this to enter and debug function bodies.
-
-**Parameters:** None
-
----
-
-### `step_out`
-
-**Description:** Steps out of the current function, continuing until the function returns. Use this to quickly exit a function.
-
-**Parameters:** None
-
----
-
-### `step_over`
-
-**Description:** Steps over to the next statement, treating function calls as a single step. Use this to move through code without entering function bodies.
-
-**Parameters:** None
-
----
-
-### `stop_eventsource_monitor`
-
-**Description:** Stops capturing EventSource messages. Captured data is retained.
-
-**Parameters:** None
-
----
-
 ### `stop_form_monitor`
 
 **Description:** Stops monitoring form submissions.
@@ -1100,17 +957,6 @@ in the DevTools Elements panel (if any).
 
 ---
 
-### `stop_js_coverage`
-
-**Description:** Stops collecting JavaScript code coverage and generates a detailed report showing which code was executed and which was not.
-
-**Parameters:**
-
-- **minCoverage** (number) _(optional)_: Only show scripts with coverage below this percentage (0-100). Useful for finding unused code.
-- **sortBy** (enum: "coverage", "size", "url") _(optional)_: How to sort the results (default: coverage).
-
----
-
 ### `stop_monitor`
 
 **Description:** Stops an event monitor.
@@ -1118,14 +964,6 @@ in the DevTools Elements panel (if any).
 **Parameters:**
 
 - **monitorId** (string) **(required)**: The monitor ID to stop.
-
----
-
-### `stop_websocket_monitor`
-
-**Description:** Stops capturing WebSocket frames. Captured frames are retained.
-
-**Parameters:** None
 
 ---
 
@@ -1138,7 +976,7 @@ in the DevTools Elements panel (if any).
 - **functionName** (string) **(required)**: The function name to trace. Will search for "function NAME" or "NAME = function" or "NAME(" patterns.
 - **logArgs** (boolean) _(optional)_: Whether to log function arguments (default: true).
 - **logThis** (boolean) _(optional)_: Whether to log "this" context (default: false).
-- **pause** (boolean) _(optional)_: Whether to actually [`pause`](#pause) execution (default: false, just logs).
+- **pause** (boolean) _(optional)_: Whether to actually pause execution (default: false, just logs).
 - **traceId** (string) _(optional)_: Custom ID for this trace. Used to identify in logs.
 - **urlFilter** (string) _(optional)_: Only search in scripts matching this URL pattern.
 
@@ -1164,24 +1002,9 @@ in the DevTools Elements panel (if any).
 
 ---
 
-### `wait_for_request`
+### `wait_for_network`
 
-**Description:** Blocks until a network request matching the filters is observed (across the page and all auto-attached targets), then returns it. Use after triggering an action to grab the request it fires. Resolves as soon as the request is seen, before its response arrives.
-
-**Parameters:**
-
-- **isRegex** (boolean) _(optional)_
-- **method** (string) _(optional)_: HTTP method filter.
-- **newOnly** (boolean) _(optional)_: When true, ignore already-captured matches and wait for a fresh one. Set this before triggering the action if a stale match could exist.
-- **resourceType** (string) _(optional)_: CDP resource type filter (e.g. XHR, Fetch, Script).
-- **timeout** (integer) _(optional)_: Maximum wait time in milliseconds (default 30000).
-- **urlPattern** (string) _(optional)_: URL matcher: glob with \*, substring, or regex (isRegex).
-
----
-
-### `wait_for_response`
-
-**Description:** Blocks until a network request matching the filters has received a response (or failed) across the page and all auto-attached targets, then returns it. Use to grab the response of an XHR/fetch fired by an action.
+**Description:** Wait for a matching request or its response (including failures) across attached targets. Only response accepts includeBody and maxBodyLength. Set newOnly before triggering the event.
 
 **Parameters:**
 
@@ -1190,9 +1013,10 @@ in the DevTools Elements panel (if any).
 - **maxBodyLength** (integer) _(optional)_: Maximum body characters to display (default 2000).
 - **method** (string) _(optional)_: HTTP method filter.
 - **newOnly** (boolean) _(optional)_: When true, ignore already-captured matches and wait for a fresh one. Set this before triggering the action if a stale match could exist.
+- **phase** (enum: "request", "response") **(required)**
 - **resourceType** (string) _(optional)_: CDP resource type filter (e.g. XHR, Fetch, Script).
 - **timeout** (integer) _(optional)_: Maximum wait time in milliseconds (default 30000).
-- **urlPattern** (string) _(optional)_: URL matcher: glob with \*, substring, or regex (isRegex).
+- **urlPattern** (string) _(optional)_: URL matcher: glob with *, substring, or regex (isRegex).
 
 ---
 
@@ -1205,6 +1029,24 @@ in the DevTools Elements panel (if any).
 - **logStack** (boolean) _(optional)_: Whether to log the call stack when variable changes (default: true).
 - **variableName** (string) **(required)**: The name of the global variable to watch (e.g., "token", "appConfig.apiKey").
 - **watchId** (string) _(optional)_: Custom ID for this watcher. Defaults to variable name.
+
+---
+
+### `websocket`
+
+**Description:** Start or stop CDP frame capture. Only start accepts clear (resets connections and frames). Read connections or filter messages (binary as base64, up to 5000 frames or 32 MiB). Stop keeps history.
+
+**Parameters:**
+
+- **action** (enum: "start", "stop", "connections", "messages") **(required)**
+- **clear** (boolean) _(optional)_: Clear previously captured frames/connections first.
+- **connectionId** (integer) _(optional)_: Filter by connection id (from [`websocket`](#websocket)(action="connections")).
+- **contains** (string) _(optional)_: Only frames whose payload contains this text.
+- **direction** (enum: "sent", "received") _(optional)_: Filter by frame direction.
+- **isRegex** (boolean) _(optional)_
+- **limit** (integer) _(optional)_: Maximum number of frames (default 100).
+- **maxPayloadLength** (integer) _(optional)_: Maximum payload characters to display (default 2000).
+- **urlPattern** (string) _(optional)_: Filter by connection URL (glob/substring/regex).
 
 ---
 
@@ -1243,7 +1085,7 @@ in the DevTools Elements panel (if any).
 
 - **formIndex** (integer) _(optional)_: Index of a single form to inspect when multiple forms match. When omitted, all matching forms are returned.
 - **formSelector** (string) _(optional)_: CSS selector for the form(s) (default: "form").
-- **maskPasswords** (boolean) _(optional)_: Mask password field values as "**\*\*\*\***" instead of returning the plaintext value (default: true).
+- **maskPasswords** (boolean) _(optional)_: Mask password field values as "********" instead of returning the plaintext value (default: true).
 
 ---
 
@@ -1252,5 +1094,30 @@ in the DevTools Elements panel (if any).
 **Description:** [`Extract`](#extract) page metadata including JSON-LD, Open Graph, Twitter cards, and standard meta tags.
 
 **Parameters:** None
+
+---
+
+## Browser management
+
+### `launch_debug_browser`
+
+**Description:** Launch a browser executable with a remote debugging port enabled and switch the MCP server to it. Optionally kills a running browser process first (taskkill /T /F on the given PID), which turns that running instance into a debug-enabled one (its profile/cookies are preserved). Use this to make any new browser debuggable without touching session config.
+
+**Parameters:**
+
+- **exe_path** (string) **(required)**: Full path to the browser executable, e.g. "C:\...\Tabbit Browser.exe".
+- **extra_args** (array) _(optional)_: Extra command-line arguments to pass to the browser.
+- **kill_pid** (number) _(optional)_: PID of a running browser process to kill first (taskkill /PID n /T /F kills the whole tree). Omit if the browser is not running.
+- **port** (number) **(required)**: Remote debugging port to open, e.g. 9223. Must not be in use.
+
+---
+
+### `switch_browser`
+
+**Description:** Switch the MCP server to a different browser debug endpoint at runtime (no session restart needed). Disconnects from the current browser and connects to the given CDP URL, e.g. "http://127.0.0.1:9223".
+
+**Parameters:**
+
+- **browser_url** (string) **(required)**: CDP http endpoint of the target browser, e.g. "http://127.0.0.1:9223" or "http://[::1]:9222".
 
 ---

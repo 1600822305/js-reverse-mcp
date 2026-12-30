@@ -8,33 +8,18 @@ import test from 'node:test';
 
 import {WebSocketServer} from 'ws';
 
-import {catalogFixture, compare, until} from './catalog-helpers.mjs';
+import {catalogFixture, compareDefaults, until} from './catalog-helpers.mjs';
 
 test(
   'each DOM change pauses, removal targets one type, missing nodes are business errors',
   {timeout: 45000},
   async () => {
-    await compare(async ({call, raw, page, url, merged}) => {
+    await compareDefaults(async ({call, raw, page, url}) => {
       const selector = '#fixture';
       const changes = [
-        [
-          'break_on_subtree_modified',
-          'subtree-modified',
-          'Subtree Modified',
-          'element.append("item")',
-        ],
-        [
-          'break_on_attribute_modified',
-          'attribute-modified',
-          'Attribute Modified',
-          'element.title="changed"',
-        ],
-        [
-          'break_on_node_removed',
-          'node-removed',
-          'Node Removed',
-          'element.remove()',
-        ],
+        ['subtree-modified', 'Subtree Modified', 'element.append("item")'],
+        ['attribute-modified', 'Attribute Modified', 'element.title="changed"'],
+        ['node-removed', 'Node Removed', 'element.remove()'],
       ];
       const trigger = async expression => {
         const pending = page.evaluate(
@@ -49,36 +34,45 @@ test(
           text => text.includes('Execution Paused'),
         );
         assert.match(info, /Reason: DOM/);
-        assert.match(await call('resume'), /Execution resumed/);
+        assert.match(
+          await call('debug_control', {action: 'resume'}),
+          /Execution resumed/,
+        );
         assert.equal(await pending, true);
       };
-      for (const [tool, type, label, expression] of changes) {
+      for (const [type, label, expression] of changes) {
         await page.goto(url + '/' + type);
         assert.match(
-          await call(tool, {selector: '#absent'}),
+          await call('dom_breakpoint', {action: type, selector: '#absent'}),
           /Element not found/,
         );
-        const result = await call(tool, {selector});
+        const result = await call('dom_breakpoint', {action: type, selector});
         assert.ok(result.includes('Type: ' + label));
         assert.match(result, /Node ID: [1-9]\d*/);
-        if (merged) {
-          const bad = await raw('dom_breakpoint', {action: 'remove', selector});
-          assert.equal(bad.isError, true);
-        }
+        const bad = await raw('dom_breakpoint', {action: 'remove', selector});
+        assert.equal(bad.isError, true);
         await trigger(expression);
-        const removed = await call('remove_dom_breakpoint', {selector, type});
+        const removed = await call('dom_breakpoint', {
+          action: 'remove',
+          selector,
+          type,
+        });
         if (type === 'node-removed') assert.match(removed, /Element not found/);
         else {
           assert.ok(
             removed.includes('removed: ' + selector + ' [' + type + ']'),
           );
-          await call('remove_dom_breakpoint', {selector, type});
+          await call('dom_breakpoint', {action: 'remove', selector, type});
         }
       }
       await page.goto(url + '/both');
-      await call('break_on_subtree_modified', {selector});
-      await call('break_on_attribute_modified', {selector});
-      await call('remove_dom_breakpoint', {selector, type: 'subtree-modified'});
+      await call('dom_breakpoint', {action: 'subtree-modified', selector});
+      await call('dom_breakpoint', {action: 'attribute-modified', selector});
+      await call('dom_breakpoint', {
+        action: 'remove',
+        selector,
+        type: 'subtree-modified',
+      });
       await page.evaluate(() =>
         document.querySelector('#fixture').append('safe'),
       );
@@ -104,8 +98,8 @@ async function waitForDelivery(page, probe, marker) {
   await page.evaluate(value => console.debug(value), marker);
   await until(
     async () =>
-      (await probe('list_console_messages', {types: ['debug']})).content[0]
-        .text,
+      (await probe('console_messages', {action: 'list', types: ['debug']}))
+        .content[0].text,
     text => text.includes(marker),
   );
 }
@@ -114,8 +108,8 @@ test(
   'WebSocket existing connection, text/binary frames, stop, filters, clear and reconnect',
   {timeout: 45000},
   async () => {
-    await compare(
-      async ({page, call, url, raw, merged, probe}) => {
+    await compareDefaults(
+      async ({page, call, url, raw, probe}) => {
         const open = () =>
           page.evaluate(
             () =>
@@ -139,20 +133,22 @@ test(
               }),
             value,
           );
-        const messages = args => call('list_websocket_messages', args);
-        const connections = () => call('list_websocket_connections');
+        const messages = args =>
+          call('websocket', {action: 'messages', ...args});
+        const connections = () => call('websocket', {action: 'connections'});
         assert.match(await connections(), /No WebSocket connections/);
         await open();
         await echo('ignored-before-start');
         await waitForDelivery(page, probe, 'before-start-received');
-        await call('monitor_websocket');
-        await call('monitor_websocket', {clear: false});
+        await call('websocket', {action: 'start'});
+        await call('websocket', {action: 'start', clear: false});
         await echo('list_websocket_messages');
         await echo([0, 1, 2, 3]);
         const waitConnections = pattern =>
           until(
             async () =>
-              (await probe('list_websocket_connections')).content[0].text,
+              (await probe('websocket', {action: 'connections'})).content[0]
+                .text,
             text => pattern.test(text),
           );
         await waitConnections(/sent: 2, received: 2/);
@@ -185,25 +181,23 @@ test(
           }),
           /Captured 2 frame/,
         );
-        await call('stop_websocket_monitor');
+        await call('websocket', {action: 'stop'});
         await echo('ignored-after-stop');
         await waitForDelivery(page, probe, 'after-stop-received');
         assert.equal(await messages(), all);
-        if (merged) {
-          const rejected = await raw('websocket', {
-            action: 'messages',
-            clear: true,
-          });
-          assert.equal(rejected.isError, true);
-          assert.equal(
-            (await raw('websocket', {action: 'messages'})).content[0].text
-              .split('\n')
-              .slice(1)
-              .join('\n'),
-            all.split('\n').slice(1).join('\n'),
-          );
-        }
-        await call('monitor_websocket', {clear: true});
+        const rejected = await raw('websocket', {
+          action: 'messages',
+          clear: true,
+        });
+        assert.equal(rejected.isError, true);
+        assert.equal(
+          (await raw('websocket', {action: 'messages'})).content[0].text
+            .split('\n')
+            .slice(1)
+            .join('\n'),
+          all.split('\n').slice(1).join('\n'),
+        );
+        await call('websocket', {action: 'start', clear: true});
         assert.match(await messages(), /No matching/);
         assert.match(await connections(), /No WebSocket connections/);
         await page.goto(url + '/reconnect');
@@ -243,7 +237,7 @@ function events(req, res) {
 }
 
 test('EventSource event name, id, URL, data, filters, restart and independent history', async () => {
-  await compare(async ({call, page, url, probe}) => {
+  await compareDefaults(async ({call, page, url, probe}) => {
     const receive = id =>
       page.evaluate(
         id =>
@@ -260,18 +254,19 @@ test('EventSource event name, id, URL, data, filters, restart and independent hi
           }),
         id,
       );
-    const messages = args => call('list_eventsource_messages', args);
+    const messages = args => call('eventsource', {action: 'messages', ...args});
     // A page-side onmessage can precede the CDP event on the MCP connection.
     const observed = id =>
       until(
-        async () => (await probe('list_eventsource_messages')).content[0].text,
+        async () =>
+          (await probe('eventsource', {action: 'messages'})).content[0].text,
         text => text.includes('id=' + id + ' '),
       );
-    await call('monitor_eventsource', {clear: true});
-    await call('monitor_eventsource');
+    await call('eventsource', {action: 'start', clear: true});
+    await call('eventsource', {action: 'start'});
     assert.equal(await receive('one'), 'one');
     await observed('one');
-    await call('monitor_websocket', {clear: true});
+    await call('websocket', {action: 'start', clear: true});
     assert.equal(await receive('two'), 'two');
     await observed('two');
     const all = await messages();
@@ -289,11 +284,11 @@ test('EventSource event name, id, URL, data, filters, restart and independent hi
       /Captured 1 message[\s\S]*id=two[\s\S]*local\.\.\. \[truncated\]/,
     );
     assert.match(await messages({contains: 'absent'}), /No matching/);
-    await call('stop_eventsource_monitor');
+    await call('eventsource', {action: 'stop'});
     assert.equal(await receive('ignored'), 'ignored');
     await waitForDelivery(page, probe, 'ignored-event-received');
     assert.equal(await messages(), all);
-    await call('monitor_eventsource', {clear: false});
+    await call('eventsource', {action: 'start', clear: false});
     await page.goto(url + '/new');
     await receive('three');
     await observed('three');
@@ -301,7 +296,7 @@ test('EventSource event name, id, URL, data, filters, restart and independent hi
       await messages({urlPattern: '*/stream/*', maxDataLength: 0}),
       /Captured 3 message[\s\S]*id=three[\s\S]*local-event-data/,
     );
-    await call('monitor_eventsource', {clear: true});
+    await call('eventsource', {action: 'start', clear: true});
     assert.match(await messages(), /No matching/);
   }, events);
 });
@@ -310,7 +305,7 @@ test('switching sessions preserves history, ignores detached streams and scopes 
   const {NetworkManager} = await import(
     '../build/src/network/NetworkManager.js'
   );
-  const {entries, reference} = await catalogFixture();
+  const {entries, toolReference} = await catalogFixture();
   const networkManager = new NetworkManager(() => undefined);
   async function invoke(name, action) {
     const {tool, params} = entries
@@ -319,7 +314,7 @@ test('switching sessions preserves history, ignores detached streams and scopes 
     const lines = [];
     await tool.handler(
       {params},
-      {appendResponseLine: line => lines.push(line), toolReference: reference},
+      {appendResponseLine: line => lines.push(line), toolReference},
       {networkManager},
     );
     return lines.join('\n');
