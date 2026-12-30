@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "baselineCommit": "1b984f4f78531365a02d9e417ef348dc6cd30bd5",
+  "mainCommit": "269d08d914e64a5d6350184ad64f89e4d9891d50",
+  "status": "proposal",
+  "preserve": [
+    "add_network_rule",
+    "analyze_encoded_string",
+    "api_request",
+    "batch_replay",
+    "beautify_script",
+    "break_on_xhr",
+    "clear_browser_cache",
+    "clear_cookies",
+    "decode_protobuf",
+    "decode_response",
+    "delete_cookie",
+    "delete_token",
+    "deobfuscate",
+    "detect_encryption",
+    "encode_protobuf",
+    "evaluate_on_callframe",
+    "evaluate_script",
+    "export_har",
+    "extract",
+    "extract_form_data",
+    "extract_metadata",
+    "extract_page_token",
+    "find_in_script",
+    "firebase_login",
+    "get_cookies",
+    "get_paused_info",
+    "get_response_body",
+    "get_script_source",
+    "get_storage",
+    "hook_crypto_functions",
+    "hook_function",
+    "inspect_object",
+    "list_breakpoints",
+    "list_globals",
+    "list_hooks",
+    "list_network_requests",
+    "list_network_rules",
+    "list_pages",
+    "list_scripts",
+    "list_tokens",
+    "list_watchers",
+    "monitor_events",
+    "monitor_form_submit",
+    "monitor_input_changes",
+    "navigate_page",
+    "new_page",
+    "remove_breakpoint",
+    "remove_network_rule",
+    "remove_xhr_breakpoint",
+    "replay_request",
+    "save_token",
+    "search_in_sources",
+    "search_network",
+    "select_page",
+    "set_active_token",
+    "set_breakpoint",
+    "set_breakpoint_on_text",
+    "set_cache_disabled",
+    "set_cookie",
+    "set_extra_headers",
+    "stop_form_monitor",
+    "stop_input_monitor",
+    "stop_monitor",
+    "take_screenshot",
+    "take_snapshot",
+    "trace_function",
+    "unhook_function",
+    "unwatch_global",
+    "watch_global",
+    "switch_browser",
+    "launch_debug_browser"
+  ],
+  "missingOnMain": [
+    "extract_page_token",
+    "firebase_login"
+  ],
+  "groups": [
+    {
+      "phase": 2,
+      "name": "debug_control",
+      "field": "action",
+      "routes": {
+        "pause": "pause",
+        "resume": "resume",
+        "step_over": "step_over",
+        "step_into": "step_into",
+        "step_out": "step_out"
+      }
+    },
+    {
+      "phase": 2,
+      "name": "console_messages",
+      "field": "action",
+      "routes": {
+        "list": "list_console_messages",
+        "get": "get_console_message"
+      }
+    },
+    {
+      "phase": 2,
+      "name": "network_conditions",
+      "field": "action",
+      "routes": {
+        "set": "set_network_conditions",
+        "clear": "clear_network_conditions"
+      }
+    },
+    {
+      "phase": 2,
+      "name": "global_snapshot",
+      "field": "action",
+      "routes": {
+        "create": "snapshot_globals",
+        "diff": "diff_globals"
+      }
+    },
+    {
+      "phase": 2,
+      "name": "js_coverage",
+      "field": "action",
+      "routes": {
+        "start": "start_js_coverage",
+        "stop": "stop_js_coverage"
+      }
+    },
+    {
+      "phase": 3,
+      "name": "dom_breakpoint",
+      "field": "action",
+      "routes": {
+        "subtree-modified": "break_on_subtree_modified",
+        "attribute-modified": "break_on_attribute_modified",
+        "node-removed": "break_on_node_removed",
+        "remove": "remove_dom_breakpoint"
+      }
+    },
+    {
+      "phase": 3,
+      "name": "websocket",
+      "field": "action",
+      "routes": {
+        "start": "monitor_websocket",
+        "stop": "stop_websocket_monitor",
+        "connections": "list_websocket_connections",
+        "messages": "list_websocket_messages"
+      }
+    },
+    {
+      "phase": 3,
+      "name": "eventsource",
+      "field": "action",
+      "routes": {
+        "start": "monitor_eventsource",
+        "stop": "stop_eventsource_monitor",
+        "messages": "list_eventsource_messages"
+      }
+    },
+    {
+      "phase": 3,
+      "name": "wait_for_network",
+      "field": "phase",
+      "routes": {
+        "request": "wait_for_request",
+        "response": "wait_for_response"
+      }
+    }
+  ]
+}
