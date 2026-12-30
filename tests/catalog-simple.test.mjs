@@ -1,0 +1,253 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {compare, until} from './catalog-helpers.mjs';
+
+test(
+  'debugger runs each step once, handles paused and running states',
+  {timeout: 45000},
+  async () => {
+    await compare(async ({call, raw, page, merged}) => {
+      for (const name of ['step_into', 'step_over', 'step_out', 'resume']) {
+        assert.match(await call(name), /not paused/);
+      }
+      const paused = async pattern => {
+        const text = await until(
+          async () =>
+            (await raw('get_paused_info', {includeScopes: false})).content[0]
+              .text,
+          text => pattern.test(text),
+        );
+        assert.match(text, /Execution Paused[\s\S]*Reason:/);
+        assert.ok(
+          text.includes(
+            merged ? 'debug_control(action="resume")' : 'Use resume, step_over',
+          ),
+        );
+      };
+      assert.match(await call('pause'), /Pause requested/);
+      // An idle renderer may only pause at its next JavaScript statement.
+      const tick = page.evaluate(() => 1);
+      await paused(/Execution Paused/);
+      assert.match(await call('pause'), /already paused/);
+      assert.match(await call('resume'), /Execution resumed/);
+      assert.equal(await tick, 1);
+
+      const pending = page.evaluate(`(function outer() {
+      function inner() {
+        let i = 2;
+        i++;
+        return i;
+      }
+      debugger;
+      const result = inner();
+      window.answer = result + 1;
+      return window.answer;
+    })()
+    //# sourceURL=steps.js`);
+      await paused(/0\. outer @ .*steps.js:7:/);
+      assert.match(await call('step_over'), /Stepped over/);
+      await paused(/0\. outer @ .*steps.js:8:/);
+      assert.match(await call('step_into'), /Stepped into/);
+      await paused(/0\. inner @ .*steps.js:3:/);
+      assert.match(await call('step_out'), /Stepped out/);
+      await paused(/0\. outer @ .*steps.js:9:/);
+      assert.match(await call('resume'), /Execution resumed/);
+      assert.equal(await pending, 4);
+      assert.match(await call('get_paused_info'), /not paused/);
+      if (!merged) {
+        // Extra arguments to a legacy name cannot redirect its operation.
+        assert.match(
+          (await raw('resume', {action: 'pause'})).content[0].text,
+          /not paused/,
+        );
+      }
+    });
+  },
+);
+
+test('console pagination, preserved history, stable IDs and detail errors', async () => {
+  await compare(async ({call, page, url}) => {
+    await page.evaluate(() => {
+      for (let i = 0; i < 1000; i++) console.log('row' + i, {i});
+      console.warn('list_console_messages', {kept: true});
+    });
+    const params = {pageIdx: 1, pageSize: 20, types: ['log']};
+    const rows = await call('list_console_messages', params);
+    assert.match(rows, /Showing 21-40 of 1000/);
+    assert.equal(rows.match(/msgid=/g).length, 20);
+    const msgid = Number(rows.match(/msgid=(\d+) \[log\] row20 /)[1]);
+    assert.equal(await call('list_console_messages', params), rows);
+    assert.match(
+      await call('list_console_messages', {...params, pageIdx: 500}),
+      /Invalid page number provided/,
+    );
+    const detail = await call('get_console_message', {msgid});
+    assert.ok(detail.includes('ID: ' + msgid));
+    assert.match(detail, /Arg #1: {"i":20}/);
+    const warnings = await call('list_console_messages', {types: ['warn']});
+    assert.match(warnings, /\[warn\] list_console_messages/);
+    await page.goto(url + '/next');
+    assert.doesNotMatch(
+      await call('list_console_messages', {types: ['warn']}),
+      /msgid=/,
+    );
+    assert.equal(
+      await call('list_console_messages', {
+        types: ['warn'],
+        includePreservedMessages: true,
+      }),
+      warnings,
+    );
+    for (const i of [2, 3]) await page.goto(url + '/' + i);
+    assert.match(await call('get_console_message', {msgid}, true), /not found/);
+  });
+});
+
+test('all network profiles, explicit false and zero, reset headers and User-Agent', async () => {
+  await compare(
+    async ({call, page}) => {
+      const read = () =>
+        page.evaluate(async () => (await fetch('/echo')).json());
+      const before = await read();
+      for (const preset of [
+        'No throttling',
+        'Slow 3G',
+        'Fast 3G',
+        'Slow 4G',
+        'Fast 4G',
+        'Offline',
+      ]) {
+        assert.match(
+          await call('set_network_conditions', {preset}),
+          /Network conditions set/,
+        );
+      }
+      assert.equal(await page.evaluate(() => navigator.onLine), false);
+      await call('set_extra_headers', {headers: {'X-Local': 'present'}});
+      const set = await call('set_network_conditions', {
+        preset: 'Offline',
+        offline: false,
+        latency: 0,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+        userAgent: 'fixture',
+      });
+      assert.match(set, /offline=false, latency=0ms, down=-1B\/s, up=-1B\/s/);
+      assert.deepEqual(await read(), {ua: 'fixture', extra: 'present'});
+      const cleared = await call('clear_network_conditions');
+      assert.match(cleared, /reset to defaults/);
+      assert.doesNotMatch(set + cleared, /Default navigation timeout/);
+      assert.deepEqual(await read(), before);
+    },
+    (req, res) => {
+      if (req.url !== '/echo') return false;
+      res.end(
+        JSON.stringify({
+          ua: req.headers['user-agent'],
+          extra: req.headers['x-local'],
+        }),
+      );
+      return true;
+    },
+  );
+});
+
+function timestamp(value) {
+  assert.equal(new Date(value).toISOString(), value);
+  return text => {
+    assert.ok(text.includes(value), text);
+    return text.replace(value, '<timestamp>');
+  };
+}
+
+test('global snapshots retain names, compare without overwriting and expire with the document', async () => {
+  await compare(async ({call, page, url}) => {
+    await page.evaluate(() => {
+      window.sample = 1;
+      window.gone = true;
+    });
+    const snapshotId = 'snapshot_globals';
+    for (const args of [{}, {snapshotId}]) {
+      assert.match(await call('snapshot_globals', args), /created!/);
+    }
+    const state = () =>
+      page.evaluate(() => window.__mcp_snapshots__.snapshot_globals);
+    const before = await state();
+    await page.evaluate(() => {
+      window.sample = 2;
+      delete window.gone;
+      window.added = 'test';
+    });
+    const diff = await call(
+      'diff_globals',
+      {snapshotId, showUnchanged: true},
+      false,
+      timestamp(before.timestamp),
+    );
+    assert.match(diff, /added = "test"/);
+    assert.match(diff, /- gone/);
+    assert.match(diff, /sample:\s+Before: 1\s+After:  2/);
+    assert.deepEqual(await state(), before);
+    await call('snapshot_globals', {snapshotId});
+    assert.equal((await state()).data.sample, 2);
+    // The legacy handler reports unserializable Window aliases as changes.
+    // Compare those lines verbatim and check that our stored value is unchanged.
+    const current = await call(
+      'diff_globals',
+      {snapshotId},
+      false,
+      timestamp((await state()).timestamp),
+    );
+    assert.match(current, /Summary: \+0 added, -0 removed/);
+    assert.doesNotMatch(current, /- sample:/);
+    await page.goto(url + '/other');
+    assert.match(await call('diff_globals'), /Snapshot not found: default/);
+  });
+});
+
+test('coverage restart, anonymous scripts, report, thresholds, sorting and navigation', async () => {
+  await compare(async ({call, page, url}) => {
+    await call('start_js_coverage');
+    const first = await page.evaluate(() => window.__mcp_coverage__.js);
+    assert.deepEqual(
+      [
+        first.resetOnNavigation,
+        first.reportAnonymousScripts,
+        first.includeRawScriptCoverage,
+      ],
+      [false, true, false],
+    );
+    const started = await call(
+      'start_js_coverage',
+      {reportAnonymousScripts: false, includeRawScriptCoverage: true},
+      false,
+      timestamp(first.startTime),
+    );
+    assert.match(started, /already active/);
+    for (const sortBy of ['url', 'size', 'coverage']) {
+      if (sortBy !== 'url') await call('start_js_coverage');
+      await page.evaluate(
+        'function unused(){return 42;} window.sample = 42;\n//# sourceURL=fixture.js',
+      );
+      const report = await call('stop_js_coverage', {
+        sortBy,
+        minCoverage: sortBy === 'size' ? 0 : 100,
+      });
+      assert.match(report, /JavaScript Coverage Report/);
+      if (sortBy === 'size') assert.match(report, /Total scripts analyzed: 0/);
+      else assert.match(report, /fixture.js[\s\S]*Used:[\s\S]*Functions:/);
+      assert.equal(
+        await page.evaluate(() => window.__mcp_coverage__.js),
+        undefined,
+      );
+    }
+    await call('start_js_coverage', {resetOnNavigation: true});
+    await page.goto(url + '/next');
+    assert.match(await call('stop_js_coverage'), /Coverage was not started/);
+  });
+});

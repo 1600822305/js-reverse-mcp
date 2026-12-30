@@ -128,7 +128,7 @@ export const startJSCoverage = defineTool({
       );
       response.appendResponseLine('');
       response.appendResponseLine(
-        'Use stop_js_coverage to stop collection and get the report.',
+        `Use ${response.toolReference('stop_js_coverage')} to stop collection and get the report.`,
       );
     } catch (error) {
       response.appendResponseLine(
@@ -204,7 +204,7 @@ export const stopJSCoverage = defineTool({
 
       if (!coverageState) {
         response.appendResponseLine(
-          'Coverage was not started. Use start_js_coverage first.',
+          `Coverage was not started. Use ${response.toolReference('start_js_coverage')} first.`,
         );
         return;
       }

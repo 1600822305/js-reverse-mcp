@@ -109,7 +109,15 @@ claude mcp add js-reverse node /你的路径/js-reverse-mcp/build/src/index.js
 
 ---
 
-## 完整工具列表
+## 工具目录切换
+
+默认 `--tool-catalog=legacy` 保留 97 个原入口。将 `--tool-catalog=merged` 加到 MCP 客户端的 `args`，重启服务并重新发现工具，可使用 [89 项合并目录](docs/tool-consolidation/phase2.md)。例如 `console_messages` 传 `{"action":"list","pageSize":20}` 获取列表，再传 `{"action":"get","msgid":1}` 读取对应详情，实际 ID 取自列表。
+
+同一进程只接受当前目录公开的名称。按旧名或工具级只读标记审批的客户端请保留旧目录，避免改变审批粒度。合并入口中只要有写操作，整组按可写标记。切换目录前请核对客户端审批策略。
+
+## 旧目录工具列表
+
+下文示例使用旧名称。[完整清单](docs/tool-consolidation/inventory.md) 覆盖直接注册入口。
 
 ### 脚本分析
 
@@ -334,6 +342,7 @@ hook_function "XMLHttpRequest.prototype.open" → 同时监控 XHR
 
 | 选项                      | 描述                                              | 默认值   |
 | ------------------------- | ------------------------------------------------- | -------- |
+| `--tool-catalog`          | 目录模式 `legacy` 或 `merged`                      | `legacy` |
 | `--browser-url, -u`       | 连接到已运行的 Chrome（HTTP URL）                 | —        |
 | `--ws-endpoint, -w`       | 连接到已运行的 Chrome（WebSocket URL）            | —        |
 | `--ws-headers`            | WebSocket 连接的自定义 Header（JSON 格式）        | —        |

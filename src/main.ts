@@ -34,6 +34,7 @@ import {
 } from './third_party/index.js';
 import * as advancedTools from './tools/advanced.js';
 import * as apiTools from './tools/api.js';
+import {createCatalog, type CatalogEntry} from './tools/catalog.js';
 import {ToolCategory} from './tools/categories.js';
 import * as consoleTools from './tools/console.js';
 import * as coverageTools from './tools/coverage.js';
@@ -168,21 +169,23 @@ Avoid sharing sensitive or personal information that you do not want to share wi
 
 const toolMutex = new Mutex();
 
-function registerTool(tool: ToolDefinition): void {
+function registerTool(entry: CatalogEntry): void {
   if (
-    tool.annotations.category === ToolCategory.NETWORK &&
+    entry.annotations.category === ToolCategory.NETWORK &&
     args.categoryNetwork === false
   ) {
     return;
   }
-  server.registerTool(
-    tool.name,
+  const registered = server.registerTool(
+    entry.name,
     {
-      description: tool.description,
-      inputSchema: tool.schema,
-      annotations: tool.annotations,
+      description: entry.description,
+      inputSchema: entry.schema,
+      annotations: entry.annotations,
+      _meta: entry.meta,
     },
-    async (params): Promise<CallToolResult> => {
+    async (input): Promise<CallToolResult> => {
+      const {tool, params} = entry.resolve(input);
       const guard = await toolMutex.acquire();
       let released = false;
       try {
@@ -190,7 +193,7 @@ function registerTool(tool: ToolDefinition): void {
         const context = await getContext();
         logger(`${tool.name} context: resolved`);
         await context.detectOpenDevToolsWindows();
-        const response = new McpResponse();
+        const response = new McpResponse(catalog.reference);
         const pending = tool.handler(
           {
             params,
@@ -209,7 +212,7 @@ function registerTool(tool: ToolDefinition): void {
         }
         await pending;
         try {
-          const content = await response.handle(tool.name, context);
+          const content = await response.handle(catalog.reference(tool.name), context);
           return {
             content,
           };
@@ -249,6 +252,11 @@ function registerTool(tool: ToolDefinition): void {
       }
     },
   );
+  // registerTool normally strips unknown fields. Reject them on grouped
+  // calls before dispatch, leaving the original SDK behavior intact elsewhere.
+  if (entry.grouped && registered.inputSchema) {
+    registered.inputSchema = registered.inputSchema.strict();
+  }
 }
 
 const tools = [
@@ -280,11 +288,8 @@ const tools = [
   ...Object.values(protobufTools),
 ] as ToolDefinition[];
 
-tools.sort((a, b) => {
-  return a.name.localeCompare(b.name);
-});
-
-for (const tool of tools) {
+const catalog = createCatalog(tools, args.toolCatalog === 'merged');
+for (const tool of catalog.entries) {
   registerTool(tool);
 }
 

@@ -416,7 +416,7 @@ export const watchGlobal = defineTool({
           response.appendResponseLine(`- Log Stack: ${logStack}`);
           response.appendResponseLine('');
           response.appendResponseLine(
-            'Variable changes will be logged to console. Use list_console_messages to view.',
+            `Variable changes will be logged to console. Use ${response.toolReference('list_console_messages')} to view.`,
           );
           response.appendResponseLine(
             `Use unwatch_global(watchId: "${r.watchId}") to stop watching.`,
@@ -655,7 +655,7 @@ export const snapshotGlobals = defineTool({
       response.appendResponseLine(`- Variables captured: ${result.count}`);
       response.appendResponseLine('');
       response.appendResponseLine(
-        'Now perform an action (e.g., click a button, submit a form), then use diff_globals to see what changed.',
+        `Now perform an action (e.g., click a button, submit a form), then use ${response.toolReference('diff_globals')} to see what changed.`,
       );
     } catch (error) {
       response.appendResponseLine(
@@ -698,7 +698,7 @@ export const diffGlobals = defineTool({
   const showUnchanged = ${showUnchanged};
   
   if (!window.__mcp_snapshots__ || !window.__mcp_snapshots__[snapshotId]) {
-    return { error: 'Snapshot not found: ' + snapshotId + '. Use snapshot_globals first.' };
+    return { error: 'Snapshot not found: ' + snapshotId + '. Use ' + ${JSON.stringify(response.toolReference('snapshot_globals'))} + ' first.' };
   }
   
   const snapshot = window.__mcp_snapshots__[snapshotId];

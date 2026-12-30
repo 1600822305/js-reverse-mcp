@@ -436,7 +436,7 @@ export const monitorFormSubmit = defineTool({
             'Form submissions will be logged to console with all field values.',
           );
           response.appendResponseLine(
-            'Use list_console_messages to view captured submissions.',
+            `Use ${response.toolReference('list_console_messages')} to view captured submissions.`,
           );
           if (preventDefault) {
             response.appendResponseLine('');
@@ -694,7 +694,7 @@ export const monitorInputChanges = defineTool({
             'Input changes will be logged to console.',
           );
           response.appendResponseLine(
-            'Use list_console_messages to view captured changes.',
+            `Use ${response.toolReference('list_console_messages')} to view captured changes.`,
           );
           response.appendResponseLine(
             `Use stop_input_monitor(monitorId: "${r.monitorId}") to stop.`,

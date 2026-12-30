@@ -893,7 +893,7 @@ export const hookCryptoFunctions = defineTool({
       }
       response.appendResponseLine('');
       response.appendResponseLine(
-        'Crypto operations will be logged to console. Use list_console_messages to view.',
+        `Crypto operations will be logged to console. Use ${response.toolReference('list_console_messages')} to view.`,
       );
       response.appendResponseLine(
         'Logs include: function name, arguments, result, and call stack.',

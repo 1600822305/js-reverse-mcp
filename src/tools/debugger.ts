@@ -828,7 +828,7 @@ export const getPausedInfo = defineTool({
     }
 
     response.appendResponseLine(
-      '\n💡 Use resume, step_over, step_into, or step_out to continue.',
+      `\n💡 Use ${response.toolReference('resume')}, ${response.toolReference('step_over')}, ${response.toolReference('step_into')}, or ${response.toolReference('step_out')} to continue.`,
     );
   },
 });
@@ -1449,7 +1449,7 @@ export const hookFunction = defineTool({
           response.appendResponseLine(`- Log stack: ${logStack}`);
           response.appendResponseLine('');
           response.appendResponseLine(
-            'Function calls will be logged to console. Use list_console_messages to view.',
+            `Function calls will be logged to console. Use ${response.toolReference('list_console_messages')} to view.`,
           );
           response.appendResponseLine(
             `Use unhook_function(hookId: "${id}") to remove.`,
@@ -2059,7 +2059,7 @@ export const monitorEvents = defineTool({
           response.appendResponseLine(`- Events: ${r.eventCount} types`);
           response.appendResponseLine('');
           response.appendResponseLine(
-            'Events will be logged to console. Use list_console_messages to view.',
+            `Events will be logged to console. Use ${response.toolReference('list_console_messages')} to view.`,
           );
           response.appendResponseLine(
             `Use stop_monitor(monitorId: "${r.monitorId}") to stop.`,
@@ -2320,7 +2320,7 @@ export const traceFunction = defineTool({
       );
       response.appendResponseLine('');
       response.appendResponseLine(
-        'Calls will be logged to console. Use list_console_messages to view.',
+        `Calls will be logged to console. Use ${response.toolReference('list_console_messages')} to view.`,
       );
       response.appendResponseLine(
         `Use remove_breakpoint(breakpointId: "${breakpointInfo.breakpointId}") to stop tracing.`,
