@@ -62,7 +62,17 @@ test('each action selects its original handler and exactly its parsed defaults',
   }
 });
 
-const byName = new Map(baseline.tools.map(tool => [tool.name, tool]));
+// Keep the historical snapshot intact. These are the only two actions
+// gaining a new optional parameter for viewing internal scripts.
+const byName = new Map(
+  structuredClone(baseline.tools).map(tool => [tool.name, tool]),
+);
+for (const name of ['list_scripts', 'stop_js_coverage']) {
+  byName.get(name).inputSchema.properties.includeInternal = {
+    type: 'boolean',
+    description: 'Include Puppeteer, extension and DevTools scripts.',
+  };
+}
 const expectedCount = mainBaseline ? 78 : 80;
 const originalCount = 26;
 
@@ -162,7 +172,7 @@ for (const filtered of [false, true]) {
       const tools = await list(client);
       const originals = filtered
         ? baseline.noCategoryNetwork.map(n => byName.get(n))
-        : baseline.tools;
+        : [...byName.values()];
       checkMerged(tools, originals);
       const hidden = [...routes.keys()];
       if (filtered) hidden.push('list_network_requests');

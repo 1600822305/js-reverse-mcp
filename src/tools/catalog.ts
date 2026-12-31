@@ -55,7 +55,7 @@ const groups: Group[] = [
     name: 'js_coverage',
     field: 'action',
     description:
-      'start JavaScript coverage with collection options. stop returns a report and accepts only minCoverage and sortBy.',
+      'start JavaScript coverage with collection options. stop returns a report and accepts minCoverage, sortBy and includeInternal.',
     routes: {start: 'start_js_coverage', stop: 'stop_js_coverage'},
   },
   {

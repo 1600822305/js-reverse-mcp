@@ -14,6 +14,7 @@
  * - Request initiator (call stack) analysis
  */
 
+import {isInternalScriptUrl} from '../DebuggerContext.js';
 import type {CDPSession, Protocol} from '../third_party/index.js';
 import {zod} from '../third_party/index.js';
 
@@ -33,6 +34,10 @@ export const listScripts = defineTool({
     readOnlyHint: true,
   },
   schema: {
+    includeInternal: zod
+      .boolean()
+      .optional()
+      .describe('Include Puppeteer, extension and DevTools scripts.'),
     filter: zod
       .string()
       .optional()
@@ -55,6 +60,10 @@ export const listScripts = defineTool({
     // Apply filter if provided
     if (request.params.filter) {
       scripts = debugger_.getScriptsByUrlPattern(request.params.filter);
+    }
+
+    if (!request.params.includeInternal) {
+      scripts = scripts.filter(script => !isInternalScriptUrl(script.url));
     }
 
     // Filter out scripts without URLs (inline/eval scripts) unless they're the only ones
@@ -1241,9 +1250,8 @@ export const setBreakpointOnText = defineTool({
       }
 
       // Step 3: Set the breakpoint
-      const breakpointInfo = await debugger_.setBreakpoint(
-        url,
-        match.lineNumber,
+      const breakpointInfo = await debugger_.setBreakpointForMatch(
+        match,
         columnNumber,
         condition,
       );
@@ -1252,7 +1260,7 @@ export const setBreakpointOnText = defineTool({
       response.appendResponseLine(`- ID: ${breakpointInfo.breakpointId}`);
       response.appendResponseLine(`- URL: ${url}`);
       response.appendResponseLine(
-        `- Line: ${match.lineNumber + 1}, Column: ${columnNumber}`,
+        `- Line: ${breakpointInfo.lineNumber + 1}, Column: ${breakpointInfo.columnNumber}`,
       );
       if (condition) {
         response.appendResponseLine(`- Condition: ${condition}`);
@@ -1384,7 +1392,11 @@ export const hookFunction = defineTool({
     }
 
     if (logStack) {
-      callInfo.stack = new Error().stack?.split('\\n').slice(2, 6).map(s => s.trim());
+      // Drop the wrapper and automation callers before limiting the stack.
+      callInfo.stack = new Error().stack?.split('\\n').slice(2)
+        .map(frame => frame.trim())
+        .filter(frame => !frame.includes('pptr:') && !frame.includes('puppeteer://'))
+        .slice(0, 4);
     }
 
     console.log('[MCP Hook]', callInfo);
@@ -2295,13 +2307,11 @@ export const traceFunction = defineTool({
       }
       const logExpr = `console.log(${logParts.join(', ')})`;
 
-      // If not pausing, wrap in expression that returns false
-      const condition = pause ? logExpr : `(${logExpr}, false)`;
+      // console.log returns undefined, so explicitly select the pause behavior.
+      const condition = `(${logExpr}, ${pause})`;
 
-      // Set the breakpoint
-      const breakpointInfo = await debugger_.setBreakpoint(
-        url,
-        match.lineNumber,
+      const breakpointInfo = await debugger_.setBreakpointForMatch(
+        match,
         columnNumber,
         condition,
       );
@@ -2313,7 +2323,7 @@ export const traceFunction = defineTool({
         `- Breakpoint ID: ${breakpointInfo.breakpointId}`,
       );
       response.appendResponseLine(
-        `- Location: ${url}:${match.lineNumber + 1}:${columnNumber}`,
+        `- Location: ${url}:${breakpointInfo.lineNumber + 1}:${breakpointInfo.columnNumber}`,
       );
       response.appendResponseLine(
         `- Mode: ${pause ? 'Pause on call' : 'Log only (no pause)'}`,

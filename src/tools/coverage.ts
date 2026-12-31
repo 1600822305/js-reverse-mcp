@@ -13,6 +13,7 @@
  * - Identify unused code
  */
 
+import {isInternalScriptUrl} from '../DebuggerContext.js';
 import {zod} from '../third_party/index.js';
 
 import {ToolCategory} from './categories.js';
@@ -151,6 +152,10 @@ export const stopJSCoverage = defineTool({
     readOnlyHint: false,
   },
   schema: {
+    includeInternal: zod
+      .boolean()
+      .optional()
+      .describe('Include Puppeteer, extension and DevTools scripts.'),
     minCoverage: zod
       .number()
       .min(0)
@@ -231,6 +236,9 @@ export const stopJSCoverage = defineTool({
       for (const entry of coverageData.result) {
         const script = debugger_.getScriptById(entry.scriptId);
         if (!script) continue;
+        if (!request.params.includeInternal && isInternalScriptUrl(script.url)) {
+          continue;
+        }
 
         // Skip if anonymous and not reporting them
         if (

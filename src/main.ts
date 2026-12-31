@@ -190,7 +190,9 @@ function registerTool(entry: CatalogEntry): void {
       const guard = await toolMutex.acquire();
       let released = false;
       try {
-        logger(`${tool.name} request: ${JSON.stringify(params, null, '  ')}`);
+        const logParams =
+          tool.name === apiTools.saveToken.name ? '[redacted]' : params;
+        logger(`${tool.name} request: ${JSON.stringify(logParams, null, '  ')}`);
         const context = await getContext();
         logger(`${tool.name} context: resolved`);
         await context.detectOpenDevToolsWindows();
@@ -256,9 +258,11 @@ function registerTool(entry: CatalogEntry): void {
       }
     },
   );
-  // registerTool normally strips unknown fields. Reject them on grouped
-  // calls before dispatch, leaving the original SDK behavior intact elsewhere.
-  if (entry.describeInput && registered.inputSchema) {
+  // A misspelled HAR path must fail before the default file can be written.
+  if (
+    (entry.describeInput || entry.name === networkCaptureTools.exportHar.name) &&
+    registered.inputSchema
+  ) {
     registered.inputSchema = registered.inputSchema.strict();
   }
 }

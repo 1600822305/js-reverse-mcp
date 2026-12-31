@@ -670,11 +670,12 @@ in the DevTools Elements panel (if any).
 
 ### `js_coverage`
 
-**Description:** start JavaScript coverage with collection options. stop returns a report and accepts only minCoverage and sortBy.
+**Description:** start JavaScript coverage with collection options. stop returns a report and accepts minCoverage, sortBy and includeInternal.
 
 **Parameters:**
 
 - **action** (enum: "start", "stop") **(required)**
+- **includeInternal** (boolean) _(optional)_: Include Puppeteer, extension and DevTools scripts.
 - **includeRawScriptCoverage** (boolean) _(optional)_: Whether to include raw V8 coverage data (default: false). Useful for detailed analysis.
 - **minCoverage** (number) _(optional)_: Only show scripts with coverage below this percentage (0-100). Useful for finding unused code.
 - **reportAnonymousScripts** (boolean) _(optional)_: Whether to report anonymous scripts (default: true). Set to false to only track named scripts.
@@ -727,6 +728,7 @@ in the DevTools Elements panel (if any).
 **Parameters:**
 
 - **filter** (string) _(optional)_: Optional filter string to match against script URLs (case-insensitive partial match).
+- **includeInternal** (boolean) _(optional)_: Include Puppeteer, extension and DevTools scripts.
 
 ---
 

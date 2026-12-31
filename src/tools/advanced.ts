@@ -110,6 +110,8 @@ export const beautifyScript = defineTool({
     let inComment = false;
     let inLineComment = false;
     let inRegex = false;
+    let parenDepth = 0;
+    const forHeaders = [];
     let lastChar = '';
     let currentLine = '';
     
@@ -213,6 +215,18 @@ export const beautifyScript = defineTool({
         continue;
       }
       
+      // Only the semicolons at the top level of a for header are separators.
+      // A nested function body can contain its own statements and for loops.
+      if (c === '(') {
+        parenDepth++;
+        if (/\\bfor\\s*$/.test(currentLine)) {
+          forHeaders.push({parenDepth, depth});
+        }
+      } else if (c === ')') {
+        if (forHeaders.at(-1)?.parenDepth === parenDepth) forHeaders.pop();
+        parenDepth--;
+      }
+
       // Handle braces
       if (c === '{') {
         addChar(' ');
@@ -236,7 +250,10 @@ export const beautifyScript = defineTool({
       // Handle semicolons
       if (c === ';') {
         addChar(c);
-        if (nextChar !== '}' && nextChar !== '\\n') {
+        const header = forHeaders.at(-1);
+        if (header && header.parenDepth === parenDepth && header.depth === depth) {
+          if (!/\\s/.test(nextChar) && nextChar !== ')' && nextChar !== ';') addChar(' ');
+        } else if (nextChar !== '}' && nextChar !== '\\n') {
           addNewline();
         }
         lastChar = c;

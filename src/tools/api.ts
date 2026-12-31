@@ -31,6 +31,12 @@ interface TokenEntry {
 const tokenStore = new Map<string, TokenEntry>();
 let activeTokenName: string | null = null;
 
+// Never reveal an entire short value, even when the two ends would overlap.
+function tokenPreview(token: string): string {
+  if (token.length <= 6) return '********';
+  return `${token.slice(0, 3)}…${token.slice(-3)}`;
+}
+
 // ==================== Token Management Tools ====================
 
 /**
@@ -84,9 +90,7 @@ export const saveToken = defineTool({
       activeTokenName = name;
     }
 
-    const preview = token.length > 20
-      ? token.substring(0, 10) + '...' + token.substring(token.length - 10)
-      : token;
+    const preview = tokenPreview(token);
 
     response.appendResponseLine(`Token "${name}" saved successfully.`);
     response.appendResponseLine(`  Type: ${type}`);
@@ -123,9 +127,7 @@ export const listTokens = defineTool({
 
     for (const [name, entry] of tokenStore) {
       const isActive = name === activeTokenName;
-      const preview = entry.token.length > 20
-        ? entry.token.substring(0, 10) + '...' + entry.token.substring(entry.token.length - 10)
-        : entry.token;
+      const preview = tokenPreview(entry.token);
 
       response.appendResponseLine(
         `${isActive ? '✅' : '  '} **${name}** (${entry.type})`,

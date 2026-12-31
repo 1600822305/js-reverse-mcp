@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import path from 'node:path';
+
 import {buildHar} from '../../network/har.js';
 import type {CapturedRequest} from '../../network/types.js';
 import type {RequestInitiator} from '../../PageCollector.js';
@@ -288,7 +290,7 @@ export const exportHar = defineTool({
       }
     }
     const har = buildHar(records, bodies);
-    const filename = params.filePath || 'capture.har';
+    const filename = path.resolve(params.filePath || 'capture.har');
     const {filename: saved} = await context.saveFile(
       new TextEncoder().encode(har),
       filename,

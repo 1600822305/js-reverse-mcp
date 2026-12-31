@@ -8,6 +8,10 @@ import {CDPSessionEvent} from 'puppeteer-core/internal/api/CDPSession.js';
 
 import type {CDPSession, Protocol} from './third_party/index.js';
 
+export function isInternalScriptUrl(url: string): boolean {
+  return /^(?:pptr:|chrome-extension:\/\/|devtools:\/\/)/i.test(url);
+}
+
 export interface ScriptInfo {
   scriptId: string;
   url: string;
@@ -582,6 +586,34 @@ export class DebuggerContext {
   }
 
   // ==================== Breakpoint Management ====================
+
+  // searchInContent uses script-local coordinates. CDP URL breakpoints
+  // use document coordinates, including the opening tag on the first line.
+  async setBreakpointForMatch(
+    match: SearchMatch,
+    column: number,
+    condition?: string,
+  ): Promise<BreakpointInfo> {
+    const script = this.#scripts.get(match.scriptId);
+    if (!script || !script.url) {
+      throw new Error('Matched script is no longer available by URL.');
+    }
+    const breakpoint = await this.setBreakpoint(
+      script.url,
+      script.startLine + match.lineNumber,
+      column + (match.lineNumber === 0 ? script.startColumn : 0),
+      condition,
+    );
+    if (!breakpoint.locations.some(loc => loc.scriptId === match.scriptId)) {
+      // URL breakpoints survive navigation. Do not leave a pending or
+      // misdirected breakpoint behind when a specific match was requested.
+      await this.removeBreakpoint(breakpoint.breakpointId);
+      throw new Error(
+        `No executable location resolved in script ${match.scriptId} at line ${breakpoint.lineNumber + 1}.`,
+      );
+    }
+    return breakpoint;
+  }
 
   /**
    * Set a breakpoint by URL.

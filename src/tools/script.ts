@@ -45,42 +45,91 @@ Example with arguments: \`(el) => {
       .describe(`An optional list of arguments to pass to the function.`),
   },
   handler: async (request, response, context) => {
-    const args: Array<JSHandle<unknown>> = [];
+    const debugger_ = context.debuggerContext;
+    const client = debugger_.getClient();
+    const pauseMessage = () => {
+      const {callFrames, hitBreakpoints} = debugger_.getPausedState();
+      const frame = callFrames[0];
+      let location = '';
+      if (frame) {
+        const {scriptId, lineNumber, columnNumber} = frame.location;
+        const url = debugger_.getScriptById(scriptId)?.url || frame.url;
+        const source =
+          url && !url.startsWith('pptr:') ? url : 'script ' + scriptId;
+        location = ` at ${source}:${lineNumber + 1}:${columnNumber + 1}`;
+      }
+      const ids = hitBreakpoints?.length
+        ? ` (breakpoint ${hitBreakpoints.join(', ')})`
+        : '';
+      return `Page is paused${location}${ids}. Use get_paused_info to inspect or ${response.toolReference('resume')} to continue.`;
+    };
+    if (debugger_.isPaused()) {
+      response.appendResponseLine(pauseMessage());
+      return;
+    }
+
+    // A paused Runtime.callFunctionOn cannot settle until resume, which
+    // itself needs the tool mutex. Return control without resuming the page.
+    const paused = Promise.withResolvers<string>();
+    let interrupted = false;
+    const onPaused = () => {
+      interrupted = true;
+      paused.resolve(pauseMessage());
+    };
+    const evaluate = async () => {
+      const args: Array<JSHandle<unknown>> = [];
+      try {
+        const frames = new Set<Frame>();
+        for (const el of request.params.args ?? []) {
+          const handle = await context.getElementByUid(el.uid);
+          frames.add(handle.frame);
+          args.push(handle);
+        }
+        let pageOrFrame: Page | Frame;
+        // We can't evaluate the element handle across frames
+        if (frames.size > 1) {
+          throw new Error(
+            "Elements from different frames can't be evaluated together.",
+          );
+        } else {
+          pageOrFrame = [...frames.values()][0] ?? context.getSelectedPage();
+        }
+        if (interrupted) return '';
+        const fn = await pageOrFrame.evaluateHandle(
+          `(${request.params.function})`,
+        );
+        args.unshift(fn);
+        if (interrupted) return '';
+        let output = '';
+        await context.waitForEventsAfterAction(async () => {
+          const result = await pageOrFrame.evaluate(
+            async (fn, ...args) => {
+              // @ts-expect-error no types.
+              return JSON.stringify(await fn(...args));
+            },
+            ...args,
+          );
+          output = [
+            'Script ran on page and returned:',
+            '```json',
+            `${result}`,
+            '```',
+          ].join('\n');
+        });
+        return output;
+      } finally {
+        // Keep the handles alive until the in-flight evaluation settles.
+        void Promise.allSettled(args.map(arg => arg.dispose()));
+      }
+    };
+
+    client?.on('Debugger.paused', onPaused);
     try {
-      const frames = new Set<Frame>();
-      for (const el of request.params.args ?? []) {
-        const handle = await context.getElementByUid(el.uid);
-        frames.add(handle.frame);
-        args.push(handle);
-      }
-      let pageOrFrame: Page | Frame;
-      // We can't evaluate the element handle across frames
-      if (frames.size > 1) {
-        throw new Error(
-          "Elements from different frames can't be evaluated together.",
-        );
-      } else {
-        pageOrFrame = [...frames.values()][0] ?? context.getSelectedPage();
-      }
-      const fn = await pageOrFrame.evaluateHandle(
-        `(${request.params.function})`,
+      response.appendResponseLine(
+        await Promise.race([paused.promise, evaluate()]),
       );
-      args.unshift(fn);
-      await context.waitForEventsAfterAction(async () => {
-        const result = await pageOrFrame.evaluate(
-          async (fn, ...args) => {
-            // @ts-expect-error no types.
-            return JSON.stringify(await fn(...args));
-          },
-          ...args,
-        );
-        response.appendResponseLine('Script ran on page and returned:');
-        response.appendResponseLine('```json');
-        response.appendResponseLine(`${result}`);
-        response.appendResponseLine('```');
-      });
     } finally {
-      void Promise.allSettled(args.map(arg => arg.dispose()));
+      client?.off('Debugger.paused', onPaused);
     }
   },
 });
